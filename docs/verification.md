@@ -33,14 +33,19 @@
   flow. The profile UI comparator erroneously rejected matching visible text
   because AnnotatedString values include style/selection metadata. The test
   now compares the exact non-null plain editable text, preserving subsequent
-  persisted-state assertions. Final regression rerun is pending.
+  persisted-state assertions. The final [run #9](https://github.com/sjinks/linear-cut-planner/actions/runs/51450638492)
+  from commit `e2d4a738a366570dafec5a5b05e374c46e8819d2` passed **all 11
+  instrumentation tests** on the API 34 Pixel 2 emulator: 0 failures,
+  0 errors and 0 skipped. Managed-device Gradle build succeeded in 5m 8s.
+  This verifies the profile recreation regression as well as accessibility
+  and 200% font-scale tests; no application code or APK changed.
 - Dedicated Android Accessibility Test Framework tests exercise the main flow,
   diagrams/PDF preview and profile dialogs without blanket suppressions. A
   separate instrumentation test sets system font scale to 200%, checks actual
   field/action reachability and visual text-layout overflow, and restores the
   setting afterwards. Profile reuse has a cross-project activity-recreation
-  regression test. These tests must pass on an emulator before any claim of
-  runtime accessibility coverage.
+  regression test. Run #9 verifies their automated runtime coverage on the
+  emulator, not manual TalkBack or physical-device accessibility.
 - Explicit palette text pairs checked statically have at least 6.61:1 contrast
   for the checked primary, background and surface-variant pairs. Actual
   TalkBack, dark/landscape, physical device and workshop-job acceptance remain
