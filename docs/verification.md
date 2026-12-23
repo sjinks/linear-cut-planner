@@ -20,15 +20,17 @@
   :app:assembleDebugAndroidTest :app:lintDebug`. **21 JVM tests passed.**
   Lint: 0 errors, 12 warnings (API-33-only localeConfig, dependency update
   suggestions, plural candidate, unused strings and KTX suggestion).
-  Seven Android instrumentation tests compiled; execution pending on
-  GitHub-hosted Android. The previous 0.1.1 emulator result remains historical.
+  **7 Android instrumentation tests passed** on the GitHub-hosted Pixel 2
+  API 34 emulator ([run #5](https://github.com/sjinks/linear-cut-planner/actions/runs/51434712397),
+  commit `96615b7f5cefeb192fdf4ed08de92a7d5ffb640c`): 0 failures, 0 errors,
+  0 skipped. The managed-device Gradle build succeeded in 4m 30s.
 - APK verified with debug certificate (v2 signature), package
   `com.example.linearcut.dev`, versionCode 3, versionName 0.1.2,
   no Internet or broad storage permissions. SHA-256:
   `e52426d6b6a86a9b4dd866362e0651339848a486452650fbc23a8c01c2620a85`.
   Debug certificate differs from 0.1.1; export/verify a JSON backup before
   uninstalling the previous Dev build if it contains useful project data.
-- Remaining: run the updated device tests and verify actual physical layout,
+- Remaining: verify actual physical layout,
   large font scale, TalkBack, provider behavior, offline use, performance
   and representative fabrication jobs. See [device acceptance](device-acceptance.md)
   and [UI design](ui-design.md). No Play publication, production signing,
