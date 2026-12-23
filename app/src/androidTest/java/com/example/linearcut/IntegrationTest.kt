@@ -1,6 +1,8 @@
 package com.example.linearcut
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.room.Room
 import androidx.core.view.WindowCompat
@@ -55,16 +57,26 @@ class IntegrationTest {
         compose.onNodeWithText("Proven optimal").assertDoesNotExist()
     }
 
-    private fun editField(label: String, value: String) {
+    private fun assertFieldValue(label: String, expected: String) {
         val field = hasText(label) and hasSetTextAction()
         compose.onNodeWithTag("editor").performScrollToNode(field)
-        compose.onNode(field).performTextReplacement(value)
+        compose.onNode(field).assertIsDisplayed().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(expected))
+        )
+    }
+
+    private fun editField(label: String, value: String) = compose.checkpoint("Edit field: $label") {
+        val field = hasText(label) and hasSetTextAction()
+        compose.onNodeWithTag("editor").performScrollToNode(field)
+        compose.onNode(field).assertIsDisplayed().performTextReplacement(value)
         val activity = compose.activity
         compose.runOnUiThread {
             WindowCompat.getInsetsController(activity.window, activity.window.decorView)
                 .hide(WindowInsetsCompat.Type.ime())
         }
         compose.waitUntil(5_000) { compose.onNodeWithTag("section-SETUP").isDisplayed() }
+        // Check that the committed value, not just the text entry action, took effect.
+        assertFieldValue(label, value)
     }
 
     @Test fun materialProfileReusedInNewProjectAfterActivityRecreation() {
@@ -75,7 +87,8 @@ class IntegrationTest {
         compose.onNodeWithTag("home").performScrollToNode(hasText("Sample"))
         compose.onNodeWithText("Sample").performClick()
         editField("Group name", materialName)
-        editField("Blade kerf (mm)", "2.75")
+        val kerfText = "2.75".replace('.', java.text.DecimalFormatSymbols.getInstance().decimalSeparator)
+        editField("Blade kerf (mm)", kerfText)
         compose.onNodeWithTag("section-STOCK").performClick()
         // The source job has parts, a non-zero purchase price, a purchase
         // quantity limit and a physical stock row. None of those may leak.
@@ -83,6 +96,10 @@ class IntegrationTest {
         compose.onNodeWithTag("editor").performScrollToNode(hasText("Add existing"))
         compose.onNodeWithText("Add existing").performClick()
         compose.onNodeWithTag("section-SETUP").performClick()
+        compose.checkpoint("Profile source: verify edited values survived leaving Setup") {
+            assertFieldValue("Group name", materialName)
+            assertFieldValue("Blade kerf (mm)", kerfText)
+        }
         compose.onNodeWithTag("editor").performScrollToNode(hasTestTag("save-profile"))
         compose.onNodeWithTag("save-profile").performClick()
         compose.onNodeWithTag("profile-name").performTextReplacement(profileName)
@@ -104,11 +121,17 @@ class IntegrationTest {
         compose.onNodeWithText(profileName).performClick()
         compose.onNodeWithTag("confirm-apply-profile").performClick()
         compose.onNodeWithTag("apply-profile-confirmed").performClick()
-        compose.onNodeWithTag("editor").performScrollToNode(hasText("Blade kerf (mm)"))
-        compose.onNode(hasText("Blade kerf (mm)") and hasSetTextAction()).assertIsDisplayed()
+        compose.checkpoint("Profile target: verify material and exact kerf applied") {
+            assertFieldValue("Project name", targetName)
+            assertFieldValue("Group name", materialName)
+            assertFieldValue("Blade kerf (mm)", kerfText)
+        }
         compose.onNodeWithTag("section-STOCK").performClick()
-        compose.onNodeWithTag("editor").performScrollToNode(hasText("Stock length (mm)"))
-        compose.onNode(hasText("Stock length (mm)") and hasSetTextAction()).assertIsDisplayed()
+        compose.checkpoint("Profile target: verify purchase length and cleared quantity and price") {
+            assertFieldValue("Stock length (mm)", "6000")
+            assertFieldValue("Maximum (blank = unlimited)", "")
+            assertFieldValue("Price per bar (USD, blank = unknown)", "")
+        }
 
         // Observe the independently stored project written by the real UI.
         // Do not infer isolation merely from rows currently in a lazy viewport.
@@ -116,12 +139,22 @@ class IntegrationTest {
         val db = ProjectDatabase.open(context)
         try {
             var persisted: Project? = null
-            compose.waitUntil(5_000) {
-                persisted = runBlocking {
-                    db.projects().all().first().firstOrNull { it.name == targetName }
-                        ?.let { ProjectJson.decode(it.snapshot) }
+            compose.checkpoint("Profile target: observe persisted application") {
+                try {
+                    // A stock row marks profile application on this previously
+                    // empty project. Wait for that committed event; assert the
+                    // exact kerf below so incorrect data cannot masquerade as
+                    // a generic polling timeout.
+                    compose.waitUntil(5_000) {
+                        persisted = runBlocking {
+                            db.projects().all().first().firstOrNull { it.name == targetName }
+                                ?.let { ProjectJson.decode(it.snapshot) }
+                        }
+                        persisted?.groups?.singleOrNull()?.stock?.isNotEmpty() == true
+                    }
+                } catch (failure: ComposeTimeoutException) {
+                    throw AssertionError("No persisted applied profile in $targetName; observed: $persisted", failure)
                 }
-                persisted?.groups?.singleOrNull()?.kerf == 2_750_000L
             }
             val applied = requireNotNull(persisted).groups.single()
             assertEquals(materialName, applied.label)

@@ -19,8 +19,16 @@
   executed all 11 tests; nine passed and two failed (29dp touch target and
   Sample button text overflow at 200% font scale). The repair replaces compact
   choice chips with actual 48dp selectable surfaces and stacks important
-  actions at enlarged font scales. The unchanged checks are being rerun;
-  named test checkpoints and complete failure details aid diagnosis.
+  actions at enlarged font scales. Run [#7](https://github.com/sjinks/linear-cut-planner/actions/runs/51447164178)
+  passed eight of eleven tests. The fixed tab itself measured 48dp, but scrolled
+  children overlapped the sticky controls; blank clipped field labels also
+  triggered ATF. The follow-up clips scroll content, orders persistent controls
+  above it and explicitly labels editable fields. Compose 1.9.3 reconstructs
+  simple text layout using available width, which can yield a false overflow
+  result even when actual glyphs fit; the font test checks measured geometry and
+  re-layout where needed. The profile persistence test now asserts actual field
+  contents and observes the persisted applied stock separately. No ATF check is
+  suppressed. Verification is pending a repeat emulator run.
 - Dedicated Android Accessibility Test Framework tests exercise the main flow,
   diagrams/PDF preview and profile dialogs without blanket suppressions. A
   separate instrumentation test sets system font scale to 200%, checks actual

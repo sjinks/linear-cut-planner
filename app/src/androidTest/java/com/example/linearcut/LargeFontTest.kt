@@ -5,6 +5,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.MultiParagraph
+import androidx.compose.ui.unit.Constraints
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
@@ -49,18 +51,56 @@ class LargeFontTest {
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fontScaleRule).around(compose)
 
     private fun assertTextNotClipped(text: String) {
-        val result = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(text, useUnmergedTree = true)
-            .assertIsDisplayed()
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(result) }
-        assertTrue("No text layout available: $text", result.isNotEmpty())
-        val overflow = result.filter { it.hasVisualOverflow }
-        val measurements = overflow.joinToString { layout ->
-            "size=${layout.size}, constraints=${layout.layoutInput.constraints}, " +
-                "lines=${layout.lineCount}, widthOverflow=${layout.didOverflowWidth}, " +
-                "heightOverflow=${layout.didOverflowHeight}"
+        val results = mutableListOf<TextLayoutResult>()
+        val node = compose.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertTrue("No text layout available: $text", results.isNotEmpty())
+        val visible = node.fetchSemanticsNode().boundsInRoot
+        for (layout in results) {
+            // Compose 1.9.3's ParagraphLayoutCache slowCreateTextLayoutResultOrNull
+            // reconstructs a MultiParagraph from the *available* constraints
+            // but returns the smaller actual measured layoutSize. Consequently
+            // didOverflowWidth (size.width < multiParagraph.width) can be true
+            // even when the complete label fits its measured box.
+            val actual = layout.multiParagraph
+            val size = layout.size
+            val diagnostics = "text=$text size=$size visible=$visible " +
+                "constraints=${layout.layoutInput.constraints} paragraphWidth=${actual.width} " +
+                "lines=${actual.lineCount} lineWidths=${(0 until actual.lineCount).map(actual::getLineWidth)}"
+            assertFalse("Text height overflow: $diagnostics", layout.didOverflowHeight)
+            // A one-pixel tolerance accounts for converting float text geometry
+            // to the actual integer pixels measured by Compose.
+            assertTrue("Text node is not fully visible: $diagnostics",
+                visible.width + 1f >= size.width && visible.height + 1f >= size.height)
+            assertTrue("Text layout has no lines: $diagnostics", actual.lineCount > 0)
+            assertTrue("Text did not fit its measured box: $diagnostics",
+                (0 until actual.lineCount).all { line ->
+                    actual.getLineWidth(line) <= size.width + 1f &&
+                        actual.getLineRight(line) - actual.getLineLeft(line) <= size.width + 1f
+                })
+
+            // For a width-only mismatch, recompute the same text with the measured
+            // width and height. Accept only when all lines and content fit with
+            // the actual box constraints, rather than merely disabling the flag.
+            val measured = if (layout.didOverflowWidth) {
+                assertTrue("Unexpected width overflow: $diagnostics",
+                    layout.layoutInput.constraints.maxWidth > size.width && actual.width > size.width)
+                MultiParagraph(actual.intrinsics,
+                    Constraints(maxWidth = size.width, maxHeight = size.height),
+                    layout.layoutInput.maxLines, layout.layoutInput.overflow)
+            } else actual
+            assertFalse("Text exceeds allowed lines: $diagnostics", measured.didExceedMaxLines)
+            assertEquals("Text reflowed outside its measured box: $diagnostics", actual.lineCount, measured.lineCount)
+            assertTrue("Incomplete or clipped text: $diagnostics",
+                measured.getLineEnd(measured.lineCount - 1) == layout.layoutInput.text.length &&
+                    (0 until measured.lineCount).all { line ->
+                        !measured.isLineEllipsized(line) &&
+                            measured.getLineLeft(line) >= -1f &&
+                            measured.getLineRight(line) <= size.width + 1f &&
+                            measured.getLineTop(line) >= -1f &&
+                            measured.getLineBottom(line) <= size.height + 1f
+                    })
         }
-        assertTrue("Text layout overflow: $text; $measurements", overflow.isEmpty())
     }
 
     @Test fun guidedWorkflowRemainsReachableAt200PercentFontScale() {

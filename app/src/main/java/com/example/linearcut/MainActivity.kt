@@ -40,6 +40,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -375,7 +377,7 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal=16.dp)) {
         val project=s.project
         if(project==null) {
-            LazyColumn(Modifier.weight(1f).testTag("home"),contentPadding=PaddingValues(vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            LazyColumn(Modifier.weight(1f).clipToBounds().testTag("home"),contentPadding=PaddingValues(vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 item {
                     Text(stringResource(R.string.ui_linear_cut_planner),style=MaterialTheme.typography.headlineMedium)
                     Text(stringResource(R.string.ui_home_subtitle),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -498,7 +500,10 @@ private enum class EditorSection(val title:Int) {
         StepNavigation(section) { section=it }
         HorizontalDivider()
     }
-    key(section) { LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("editor"),contentPadding=PaddingValues(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    // Clip the scroll viewport itself, not just its items: off-screen
+    // controls must never occlude the fixed navigation or action footer.
+    key(section) { Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+      LazyColumn(Modifier.fillMaxSize().clipToBounds().testTag("editor"),contentPadding=PaddingValues(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
       item("project-header") {
         ResponsiveActions { actionModifier ->
             TextButton(onClick={vm.close()},modifier=actionModifier){Text(stringResource(R.string.ui_projects))}
@@ -681,10 +686,10 @@ private enum class EditorSection(val title:Int) {
             } else item("result-error") { Text(result.error ?: result.outcome.label()) }
         }
       }
-    } }
+    } } }
     if(!keyboardVisible) {
     HorizontalDivider()
-    Column(Modifier.padding(vertical=8.dp).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.zIndex(1f).padding(vertical=8.dp).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
         s.message?.let { MessagePanel(it){vm.message(null)} }
         if(s.invalid.isNotEmpty()) Text(pluralStringResource(R.plurals.ui_invalid_draft_count,s.invalid.size,s.invalid.size),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
         else Text(if(s.running) stringResource(R.string.ui_calculating) else if(s.results.isNotEmpty()) stringResource(R.string.ui_calculation_finished)
@@ -759,7 +764,7 @@ private enum class EditorSection(val title:Int) {
 
 /** A one-row step control stays usable with long translations and enlarged text. */
 @Composable private fun StepNavigation(current:EditorSection,onNavigate:(EditorSection)->Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.zIndex(1f).fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
         val title=stringResource(current.title)
         Text(stringResource(R.string.ui_step_current,current.ordinal+1,EditorSection.entries.size,title),
             style=MaterialTheme.typography.titleMedium,modifier=Modifier.semantics { heading();liveRegion=LiveRegionMode.Polite })
@@ -875,7 +880,7 @@ private enum class EditorSection(val title:Int) {
             key.endsWith("quantity") || key.endsWith("qty") -> KeyboardType.Number
             key.endsWith("price") -> KeyboardType.Decimal
             else -> KeyboardType.Text
-        }),modifier=Modifier.fillMaxWidth(),singleLine=true)
+        }),modifier=Modifier.fillMaxWidth().semantics { contentDescription=label },singleLine=true)
 }
 @Composable private fun Dimension(vm:PlannerModel,key:String,value:Long,unit:UnitKind,label:String,zero:Boolean,changed:(Long)->Unit) {
     val display=Lengths.display(value,unit);val sep=DecimalFormatSymbols.getInstance().decimalSeparator
