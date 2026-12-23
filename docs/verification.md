@@ -16,10 +16,9 @@
   Cloud JVM timings are not physical Android performance measurements.
 - Final Gradle build succeeded. Android Lint: 0 errors, 6 warnings (five
   dependency-update suggestions and one optional KTX refactor).
-- APK and instrumentation APK compiled; **no instrumentation test executed**.
-  The five compiled device tests cover the sample UI flow, backup validation
-  and Room round-trip, file-backed database reopen, long-label multipage PDF
-  generation/rendering on both paper sizes, and CSV/PDF reconciliation.
+- APK and instrumentation APK compiled; Android execution was initially blocked
+  by the non-accelerated cloud host. Subsequent GitHub-hosted Android execution
+  succeeded (see below).
 - APK signature verified using APK Signature Scheme v2 (debug certificate).
   Package `com.example.linearcut.dev`, versionCode 2, versionName 0.1.1,
   min SDK 26, target SDK 36. SHA-256:
@@ -49,16 +48,32 @@
 - Separate debug application ID and launcher label so this prototype can
   coexist with the first debug APK without uninstalling it.
 - A manual, bounded GitHub Actions workflow for AGP-managed API 34 emulator
-  tests is included, but has not been pushed or executed.
+  tests is included and verified on a standard public-repository runner.
+
+### Verified on Android emulator (2026-12-23)
+
+- [GitHub Actions run #4](https://github.com/sjinks/linear-cut-planner/actions/runs/51416495757),
+  commit `5599f21d4c01d15585efb10e5249aa53dd1579e2`.
+- Pixel 2 managed API 34 emulator, KVM-enabled standard Ubuntu GitHub-hosted
+  runner; `:app:pixel2api34DebugAndroidTest` completed successfully in 4m 10s.
+- **5 instrumentation tests passed, 0 failures, 0 errors, 0 skipped.**
+  `com.example.linearcut.IntegrationTest` covers the sample UI flow, backup
+  validation and Room round-trip, file-backed database reopen, long-label
+  multipage PDF generation/rendering on both paper sizes, and CSV/PDF
+  reconciliation. This validates execution on Android, not a physical device.
+- The first run failed before testing because `sdkmanager` was absent from
+  PATH. Both manual workflows use the SDK-qualified executable now. The
+  successful run uses a standard public runner and logs only (no artifact
+  or cache uploads).
 
 ### Remaining P0 device and real-job validation
 
 The cloud host has no KVM. The API 34 software emulator attempt on 2026-12-23
 timed out before boot. No further unchanged software boot attempts were made.
-Use an accelerated emulator, GitHub-hosted Android runner, or physical test
-device. See [device-acceptance.md](device-acceptance.md) for the steps.
+Accelerated emulator testing is now verified above. Physical device testing
+remains necessary. See [device-acceptance.md](device-acceptance.md) for the steps.
 
-Still unverified on Android: actual UI interactions and import/move controls,
+Still unverified beyond the automated emulator tests: detailed import/move controls,
 end-to-end process-death restore, full stale-solve race, provider failure/cancel,
 offline first launch, TalkBack and 200% font-scale behavior, real visual PDF
 pagination/labels, and physical performance targets. The app must be used
