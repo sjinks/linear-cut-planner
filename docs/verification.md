@@ -1,0 +1,69 @@
+# Verification and remaining work
+
+## 0.1.1 development checkpoint (2026-12-23)
+
+### Verified on the cloud JVM / Android build toolchain
+
+- Gradle 8.13, Temurin JDK 21, Kotlin 2.2.21, AGP 8.13.2, Android SDK 36.
+- Build command:
+  `./gradlew --no-daemon --max-workers=3 --offline :solver:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug`
+  (offline after build dependencies had been fetched).
+- **20 local JVM test methods passed:** 10 optimizer/validator tests, 5 import
+  and structural validation tests, 2 calculation-epoch/export freshness
+  tests and 3 backup/CSV tests. The optimizer suite includes 200 randomized
+  independent-oracle comparisons, corrupted plans, greedy counterexample,
+  exact dimensions, bounded and mixed stock, costs and currency precision.
+  Cloud JVM timings are not physical Android performance measurements.
+- Final Gradle build succeeded. Android Lint: 0 errors, 6 warnings (five
+  dependency-update suggestions and one optional KTX refactor).
+- APK and instrumentation APK compiled; **no instrumentation test executed**.
+  The five compiled device tests cover the sample UI flow, backup validation
+  and Room round-trip, file-backed database reopen, long-label multipage PDF
+  generation/rendering on both paper sizes, and CSV/PDF reconciliation.
+- APK signature verified using APK Signature Scheme v2 (debug certificate).
+  Package `com.example.linearcut.dev`, versionCode 2, versionName 0.1.1,
+  min SDK 26, target SDK 36. SHA-256:
+  `108a5fcd1f28d3d03f04517f41aa91d160c20dd8ebb013a0646f2647cbec82d6`.
+- APK manifest checked: only the app's own signature-level dynamic receiver
+  permission; no INTERNET or broad storage permissions; allowBackup=false,
+  plus both legacy and Android 12+ exclusion resources. No billing, advertising,
+  network service, production signing or publication.
+
+### Implemented since 0.1.0
+
+- Explicit CSV/TSV column mapping, optional labels and headers, strict bounds
+  and field-specific errors while retaining good rows in an uncommitted preview.
+  The import is rejected if aggregate capacity exceeds 500 pieces.
+- Lazy project/part/stock/result and import preview lists, stable row keys,
+  reorder controls, wrapping action rows and labelled checkboxes.
+- Empty but structurally valid snapshots restore independently; solver
+  still rejects an empty job. Project-wide unique persistent row identities.
+- Bounded invalid drafts, coalesced disk writes and background serialization,
+  background local reads, atomic field correction, currency/price draft guard.
+- Request generation prevents cancelled or superseded solves publishing late;
+  plan exports require the currently published complete, independently verified
+  snapshot. These guards have unit-level regression tests.
+- More resource-backed labels, readable result statuses and plural resources;
+  explicit stock breakdown and yield. Localized UI is designed around resource
+  strings; domain diagnostic messages and workshop PDF prose are English.
+- Separate debug application ID and launcher label so this prototype can
+  coexist with the first debug APK without uninstalling it.
+- A manual, bounded GitHub Actions workflow for AGP-managed API 34 emulator
+  tests is included, but has not been pushed or executed.
+
+### Remaining P0 device and real-job validation
+
+The cloud host has no KVM. The API 34 software emulator attempt on 2026-12-23
+timed out before boot. No further unchanged software boot attempts were made.
+Use an accelerated emulator, GitHub-hosted Android runner, or physical test
+device. See [device-acceptance.md](device-acceptance.md) for the steps.
+
+Still unverified on Android: actual UI interactions and import/move controls,
+end-to-end process-death restore, full stale-solve race, provider failure/cancel,
+offline first launch, TalkBack and 200% font-scale behavior, real visual PDF
+pagination/labels, and physical performance targets. The app must be used
+on representative real fabrication jobs with independently checked dimensions
+and material accounting before release. These are release gates, not claimed
+successes.
+
+P1 billing, production signing and store publication remain deferred.
