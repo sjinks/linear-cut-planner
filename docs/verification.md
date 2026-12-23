@@ -1,5 +1,39 @@
 # Verification and remaining work
 
+## 0.1.2 design and localization checkpoint (2026-12-23)
+
+- After the preliminary physical-phone test of 0.1.1, redesigned the empty
+  home state and editor into Setup, Parts, Stock and Results. Calculation
+  remains accessible across sections and automatically opens Results. Progress,
+  cancellation, validation and completion have visible states. The result
+  card shows bars used and scrap, with PDF/CSV actions above the detailed cuts.
+- Implemented a teal Material 3 light/dark palette, system-bar contrast,
+  explicit selection/heading semantics and localized English/Ukrainian
+  resources (156 strings and six plural groups per language), including
+  PDF report text and default project labels. Android 13+ app languages are
+  declared. Some exact domain diagnostics remain English.
+- CSV/TSV/semicolon import and decimal-dot/comma choices are explicit; the
+  new JVM fixture confirms exactly four pieces, one 6,000 mm bar and
+  26.25 mm scrap, with mixed punctuation rejected.
+- Local Gradle build succeeded: `gradle --no-daemon --max-workers=3 --continue
+  :solver:test :app:testDebugUnitTest :app:assembleDebug
+  :app:assembleDebugAndroidTest :app:lintDebug`. **21 JVM tests passed.**
+  Lint: 0 errors, 12 warnings (API-33-only localeConfig, dependency update
+  suggestions, plural candidate, unused strings and KTX suggestion).
+  Seven Android instrumentation tests compiled; execution pending on
+  GitHub-hosted Android. The previous 0.1.1 emulator result remains historical.
+- APK verified with debug certificate (v2 signature), package
+  `com.example.linearcut.dev`, versionCode 3, versionName 0.1.2,
+  no Internet or broad storage permissions. SHA-256:
+  `e52426d6b6a86a9b4dd866362e0651339848a486452650fbc23a8c01c2620a85`.
+  Debug certificate differs from 0.1.1; export/verify a JSON backup before
+  uninstalling the previous Dev build if it contains useful project data.
+- Remaining: run the updated device tests and verify actual physical layout,
+  large font scale, TalkBack, provider behavior, offline use, performance
+  and representative fabrication jobs. See [device acceptance](device-acceptance.md)
+  and [UI design](ui-design.md). No Play publication, production signing,
+  ads or billing.
+
 ## 0.1.1 development checkpoint (2026-12-23)
 
 ### Verified on the cloud JVM / Android build toolchain

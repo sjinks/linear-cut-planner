@@ -8,8 +8,10 @@ project with a fresh ID. Cached plans and invalid local text drafts are not
 included. The system picker is the only export/restore interface.
 
 CSV input: UTF-8, optional BOM, RFC 4180 quoting, header `label,length,quantity`.
-Input unit is explicit (the current project unit); decimals use a dot.
-Clipboard paste can explicitly select tab delimiter. Duplicates are retained.
+Input unit is explicit (the current project unit). Comma is the default
+column separator; tab and semicolon are selectable. Dot is the default
+decimal separator; comma is selectable. The alternate punctuation is rejected
+in lengths; grouping separators are not supported. Duplicates are retained.
 
 CSV results: one row per ordered piece, exact integer nanometre columns. The
 schema, project ID, revision, mode, objective, status, group and stock instance
@@ -19,6 +21,6 @@ not once per piece. Text cells are quoted and embedded quotes doubled. A
 leading apostrophe protects potentially executable spreadsheet text; numeric
 columns remain numeric. This CSV is not a machine control file.
 
-PDF shows exact millimetres, ordered cuts, bar losses and remainder, purchase
+PDF uses the active app language (English or Ukrainian) and shows exact millimetres, ordered cuts, bar losses and remainder, purchase
 summary, status, physical convention and verification reminder. A4 and Letter
 are supported. Only complete independently validated plans can be exported.

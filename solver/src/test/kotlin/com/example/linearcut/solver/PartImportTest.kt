@@ -18,6 +18,26 @@ class PartImportTest {
         assertEquals(28_575_000L,p.rows.first().length)
         assertEquals("",p.rows.first().label)
     }
+    @Test fun explicitSemicolonDecimalCommaAndExactAccounting() {
+        val input="\uFEFFКількість;Мітка;Довжина\r\n2;\"Стійка; ліва\";1250,5\r\n1;\"Стійка \"\"права\"\"\";1250,5\r\n1;Перекладина;2200,25"
+        val preview=PartImport.parts(input,UnitKind.MM,';',PartImport.Mapping(1,2,0),true,',')
+        assertTrue(preview.errors.isEmpty(),preview.errors.toString())
+        assertEquals(listOf("Стійка; ліва","Стійка \"права\"","Перекладина"),preview.rows.map{it.label})
+        assertEquals(3,preview.rows.map{it.id}.distinct().size)
+        val group=Group("g","Steel",3*MM,5*MM,5*MM,300*MM,preview.rows,listOf(StockRow("s","6m",6000*MM,Origin.EXISTING,1)))
+        val project=Project("p","Fixture",UnitKind.MM,null,0,listOf(group))
+        val plan=Solver.solve(project,Mode.AVAILABLE,Objective.PURCHASE_LENGTH).plan!!
+        assertEquals(Outcome.OPTIMAL,plan.outcome)
+        assertNull(PlanValidator.validate(project,plan))
+        assertEquals(1,plan.totals.count)
+        assertEquals(5_951_750_000L,plan.totals.finished)
+        assertEquals(12*MM,plan.totals.kerf)
+        assertEquals(10*MM,plan.totals.trim)
+        assertEquals(26_250_000L,plan.totals.scrap)
+        val malformed=PartImport.parts("label;length;quantity\nA;1.250,5;1\nB;1.250;1",UnitKind.MM,';',decimalSeparator=',')
+        assertTrue(malformed.rows.isEmpty())
+        assertEquals(2,malformed.errors.size)
+    }
     @Test fun invalidRowsRemainVisibleAndValidRowsArePreserved() {
         val p = PartImport.parts("label,length,quantity\nA,0,0\nB,10,2\nC,2",UnitKind.MM)
         assertEquals(listOf("B"),p.rows.map { it.label })

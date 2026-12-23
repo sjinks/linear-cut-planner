@@ -8,7 +8,7 @@ object PartImport {
     data class Preview(val rows: List<PartRow>, val errors: List<String>)
 
     fun records(text: String, delimiter: Char): List<List<String>> {
-        require(delimiter == ',' || delimiter == '\t') { "Unsupported delimiter" }
+        require(delimiter == ',' || delimiter == '\t' || delimiter == ';') { "Unsupported delimiter" }
         require(text.toByteArray(Charsets.UTF_8).size <= 1024 * 1024) { "Input too large" }
         val records = mutableListOf<List<String>>()
         val row = mutableListOf<String>()
@@ -47,7 +47,8 @@ object PartImport {
         return records
     }
 
-    fun parts(text: String, unit: UnitKind, delimiter: Char = ',', mapping: Mapping? = null, header: Boolean = true): Preview {
+    fun parts(text: String, unit: UnitKind, delimiter: Char = ',', mapping: Mapping? = null, header: Boolean = true, decimalSeparator: Char = '.'): Preview {
+        require(decimalSeparator == '.' || decimalSeparator == ',') { "Unsupported decimal separator" }
         val records = records(text, delimiter)
         if (records.isEmpty()) return Preview(emptyList(), listOf("No records"))
         val columns = records.first().size
@@ -69,7 +70,9 @@ object PartImport {
                 continue
             }
             val label = map.label?.let { r[it] }.orEmpty()
-            val length = runCatching { Lengths.parse(r[map.length], unit) }.getOrNull()?.takeIf { it > 0 }
+            val length = runCatching { val raw=r[map.length]
+                require((if(decimalSeparator=='.') ',' else '.') !in raw)
+                Lengths.parse(raw, unit, decimalSeparator) }.getOrNull()?.takeIf { it > 0 }
             val quantity = r[map.quantity].trim().toIntOrNull()?.takeIf { it in 1..500 }
             if (label.codePointCount(0, label.length) > 100) errors.add("Row $rowNumber: label too long")
             if (length == null) errors.add("Row $rowNumber: invalid length")

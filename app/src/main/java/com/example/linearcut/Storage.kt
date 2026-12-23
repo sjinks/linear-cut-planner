@@ -87,8 +87,8 @@ internal fun newProject(sample: Boolean): Project {
 
 internal object Csv {
     fun parts(text: String, unit: UnitKind, delimiter: Char = ',',
-              mapping: PartImport.Mapping? = null, header: Boolean = true): PartImport.Preview =
-        PartImport.parts(text, unit, delimiter, mapping, header)
+              mapping: PartImport.Mapping? = null, header: Boolean = true, decimalSeparator: Char = '.'): PartImport.Preview =
+        PartImport.parts(text, unit, delimiter, mapping, header, decimalSeparator)
 
     private fun safe(s: String): String {
         val first=s.trimStart { it == ' ' || (it.isWhitespace() && it !in listOf('\t','\r','\n')) }.firstOrNull()

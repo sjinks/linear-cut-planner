@@ -8,7 +8,9 @@ The original specification is in [docs/linear-cut-planner-mvp-spec.md](docs/line
 The solver and validator are pure Kotlin/JVM. The app uses Compose Material 3,
 Room project snapshots and system document pickers for export and import.
 Project data is excluded from automatic backup and device transfer by policy;
-manual JSON backup is available.
+manual JSON backup is available. The editor separates setup, parts, stock and
+results, with a persistent calculation action. English and Ukrainian UI and
+PDF reports are supported; see [UI design](docs/ui-design.md).
 
 ## Build
 
@@ -38,11 +40,12 @@ The independent small oracle pre-expands concrete stock slots and enumerates
 assignments without production search code.
 
 ## Import and export
-- Select the project unit before import. Choose CSV or TSV, indicate whether the
+- Select the project unit before import. Choose comma, semicolon or tab as the column
+  separator and dot or comma as the decimal separator, indicate whether the
   first row contains headers, then map label (optional), length and quantity by
   one-based column number. Preview shows row-specific field errors; no rows are
   committed until every row is valid and the combined project stays within 500 pieces.
-- CSV files use decimal dots and exact integer nanometres in exported numeric
+- Exported CSV files use decimal dots and exact integer nanometres in numeric
   columns. User text is quoted; potentially formula-like text is prefixed with
   an apostrophe (including leading whitespace before formula characters).
   This is a spreadsheet safety escape, not a change to stored labels. Keep the

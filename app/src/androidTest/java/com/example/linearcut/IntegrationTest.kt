@@ -19,12 +19,47 @@ class IntegrationTest {
 
     @Test fun offlineSampleFlow() {
         compose.onNodeWithText("Sample").performClick()
-        // The sample opens a scrollable editor; scroll the Calculate button into view.
-        compose.onNodeWithTag("editor").performScrollToNode(hasText("Calculate"))
-        compose.onNodeWithText("Calculate").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Calculate").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("editor").performScrollToNode(hasText("Proven optimal"))
+        compose.onNodeWithTag("section-SETUP").assertIsSelected()
+        compose.onNodeWithText("Project details").assertIsDisplayed()
+        compose.onNodeWithTag("section-PARTS").performClick()
+        compose.onNodeWithTag("section-PARTS").assertIsSelected()
+        compose.onNodeWithTag("section-STOCK").performClick()
+        compose.onNodeWithTag("section-STOCK").assertIsSelected()
+        // Calculate remains visible in every input section. Success opens results
+        // without an extra scroll or navigation gesture.
+        compose.onNodeWithTag("calculate").assertIsDisplayed().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Proven optimal").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("section-RESULTS").assertIsSelected()
         compose.onNodeWithText("Proven optimal").assertIsDisplayed()
+        compose.onNodeWithText("Calculation finished").assertIsDisplayed()
+        compose.onNodeWithTag("editor").performScrollToNode(hasText("PDF preview"))
+        compose.onNodeWithText("PDF preview").performClick()
+        compose.onNodeWithText("Workshop report preview").assertIsDisplayed()
+    }
+
+    @Test fun emptyProjectHasVisibleValidationFeedback() {
+        compose.onNodeWithText("New project").performClick()
+        compose.onNodeWithTag("calculate").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("section-SETUP").assertIsSelected()
+        compose.onNodeWithText("Dismiss").assertIsDisplayed()
+    }
+
+    @Test fun ukrainianResourcesAreAvailable() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val config=android.content.res.Configuration(context.resources.configuration)
+        config.setLocale(java.util.Locale.forLanguageTag("uk"))
+        val localized=context.createConfigurationContext(config)
+        assertEquals("Розрахувати",localized.getString(R.string.ui_calculate))
+        assertEquals("2 деталі",localized.resources.getQuantityString(R.plurals.ui_count_pieces,2,2))
+        assertEquals("5 деталей",localized.resources.getQuantityString(R.plurals.ui_count_pieces,5,5))
+        val p=newProject(true)
+        val plan=Solver.solve(p,Mode.AVAILABLE,Objective.PURCHASE_LENGTH).plan!!
+        val report=Reports.summary(localized,p,plan)
+        assertTrue(report.any{it.contains("291 мм")})
+        assertTrue(report.contains("Доведено оптимальний"))
+        val output=ByteArrayOutputStream()
+        Reports.pdf(localized,p,plan,output,false)
+        assertTrue(output.size()>0)
     }
 
     @Test fun roomSnapshotRestoresAndRejectsInvalidBackup() = runBlocking {
@@ -76,7 +111,7 @@ class IntegrationTest {
         for(letter in listOf(false,true)) {
             val file=java.io.File.createTempFile("report-test",".pdf",context.cacheDir)
             try {
-                file.outputStream().use { Reports.pdf(p,plan,it,letter) }
+                file.outputStream().use { Reports.pdf(context,p,plan,it,letter) }
                 android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(file,android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use { renderer ->
                     assertTrue(renderer.pageCount>1)
                     renderer.openPage(0).use { page ->
@@ -92,6 +127,7 @@ class IntegrationTest {
     }
 
     @Test fun csvAndPdfReconcile() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
         val rows=Csv.parts("label,length,quantity\n\"A, B\",2400,1\n\"=test\",1800,1\n\"A, B\",1500,1",UnitKind.MM)
         assertEquals(3,rows.rows.size);assertTrue(rows.errors.isEmpty())
         assertTrue(Csv.parts("label,length,quantity\nA,1,0",UnitKind.MM).errors.isNotEmpty())
@@ -101,7 +137,7 @@ class IntegrationTest {
         assertTrue(csv.contains("'=test"))
         assertTrue(csv.contains("291000000"))
         val output=ByteArrayOutputStream()
-        Reports.pdf(p,plan,output,false)
+        Reports.pdf(context,p,plan,output,false)
         assertTrue(output.toByteArray().take(4).toByteArray().toString(Charsets.US_ASCII)=="%PDF")
         assertTrue(runCatching{Csv.plan(p.copy(revision=p.revision+1),plan)}.isFailure)
     }

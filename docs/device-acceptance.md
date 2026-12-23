@@ -16,21 +16,23 @@ adb devices
 Use a test device or emulator without unrelated personal data. Tests create
 sample projects and a temporary database. The managed Android 14 emulator
 run passed all five instrumentation tests; see [verification.md](verification.md).
-Physical-device execution is still pending. For subsequent device runs, record
+A preliminary 0.1.1 physical-phone smoke test opened the app and revealed
+UI hierarchy and calculation-feedback issues; full 0.1.2 device acceptance
+remains pending. For subsequent device runs, record
 Android version, device model, screen size, font scale, actual test summary
 and any failures.
 
 ## Manual smoke test (pending)
 
-1. Open in airplane mode without an account. Select **Sample**, scroll to
-   Calculate and tap it. Expect one 6,000 mm bar, 5,700 mm finished pieces,
+1. Open in airplane mode without an account. Select **Sample**, then tap the persistent
+   **Calculate** button. Results should open automatically, with a visible status. Expect one 6,000 mm bar, 5,700 mm finished pieces,
    9 mm kerf, 291 mm scrap (300 mm reuse threshold), no unassigned pieces,
    and "Proven optimal".
 2. Switch to inch display, then back. Values and the subsequent plan must
    remain exact. Enter and correct an invalid part length. Calculate/export
    should be unavailable with invalid fields. Change a length and confirm the
    old result disappears immediately.
-3. Open CSV / Paste; use `Qty,Tag,Length\n2,X,1250\n1,Y,2400`
+3. Open the Parts section, then CSV / Paste; use `Qty,Tag,Length\n2,X,1250\n1,Y,2400`
    (with real line breaks). Map label=2, length=3, quantity=1, header on.
    Preview should show two rows, three pieces, no errors. Cancel and confirm
    none were committed. Repeat and import; move a row up/down and ensure
@@ -47,7 +49,10 @@ and any failures.
    and with TalkBack. Check wrap, labels, focus, touch targets and the
    text equivalent of diagrams. Test 100 and 500 pieces on a mid-range device;
    record measured solve duration and whether the result is complete.
-7. Validate a representative real job against an independently calculated
+7. Set app language to Ukrainian (Android 13+ App languages); repeat sample,
+   calculation, PDF preview and plural-count labels. Confirm the status and
+   top/bottom system bars remain readable.
+8. Validate a representative real job against an independently calculated
    cutting plan. Record exact input, expected cuts, stock and loss accounting.
 
 ## Spreadsheet-to-plan acceptance fixture (pending)
@@ -64,10 +69,9 @@ and decimal commas:
 1;Перекладина;2200,25
 ```
 
-**Known 0.1.1 limitation:** the importer supports comma/tab delimiters
-and dot-decimal lengths only. This native export is not supported; do
-not silently reinterpret dimensions. For the current-build control,
-paste this tab-separated version (only the length decimals have changed):
+Select semicolon column separator and comma decimal separator in 0.1.2.
+For a second control, paste this tab-separated version (only the length
+decimals have changed):
 
 ```tsv
 Кількість	Мітка	Довжина
@@ -76,22 +80,22 @@ paste this tab-separated version (only the length decimals have changed):
 1	Перекладина	2200.25
 ```
 
-Select millimetres, tab delimiter, header on, label=2, length=3 and
+Select millimetres, the appropriate delimiter and decimal separator, header
+on, label=2, length=3 and
 quantity=1 (one-based). Confirm three preview rows and four pieces,
 unique row identities and preserved quoted labels. After importing,
 expect one bar: 5,951.75 mm finished + 12 mm kerf + 10 mm trim +
 26.25 mm scrap = 6,000 mm, with no unassigned pieces. Reconcile the
 exported plan against these quantities and dimensions. Retain the
-original input if conversion is required. A future locale-aware import
-should offer explicit delimiter and decimal choices, preserve the
-current default, and reject ambiguous mixed/thousands-style lengths.
+original input if conversion is required. Check that mixed punctuation and grouping separators are rejected instead of
+reinterpreted; the default remains comma-delimited, dot-decimal input.
 
 This fixture supplements, but does not replace, acceptance of actual
 fabrication jobs.
 
 ## Debug build updates
 
-The 0.1.1 APK uses the separate debug app ID and launcher name Linear Cut
+The 0.1.1 and 0.1.2 APKs use the separate debug app ID and launcher name Linear Cut
 Planner Dev. It can install alongside the first 0.1.0 prototype; export and
 restore JSON to move confirmed valid inputs between them. The debuggable APK
 is signed with a temporary debug certificate, not a production key. Future

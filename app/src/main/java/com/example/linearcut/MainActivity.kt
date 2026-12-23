@@ -6,6 +6,9 @@ import android.app.Application
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.BackHandler
+import androidx.core.view.WindowCompat
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,12 +25,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
@@ -55,13 +63,36 @@ import java.text.DecimalFormatSymbols
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme=if(isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                Surface(modifier=Modifier.fillMaxSize()) { Planner(viewModel()) }
+            val dark=isSystemInDarkTheme()
+            SideEffect {
+                WindowCompat.getInsetsController(window,window.decorView).apply {
+                    isAppearanceLightStatusBars=!dark
+                    isAppearanceLightNavigationBars=!dark
+                }
+            }
+            MaterialTheme(colorScheme=if(dark) PlannerDark else PlannerLight) {
+                Surface(modifier=Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) { Planner(viewModel()) }
             }
         }
     }
 }
+
+private val PlannerLight=lightColorScheme(
+    primary=Color(0xFF00685E),onPrimary=Color.White,primaryContainer=Color(0xFFBCEDE3),onPrimaryContainer=Color(0xFF002D27),
+    secondary=Color(0xFF415F5D),onSecondary=Color.White,secondaryContainer=Color(0xFFD7E9E6),onSecondaryContainer=Color(0xFF163331),
+    tertiary=Color(0xFF79562B),onTertiary=Color.White,tertiaryContainer=Color(0xFFFFDDB2),onTertiaryContainer=Color(0xFF2D1600),
+    background=Color(0xFFF3F6F5),onBackground=Color(0xFF172725),surface=Color.White,onSurface=Color(0xFF172725),
+    surfaceVariant=Color(0xFFE0E9E6),onSurfaceVariant=Color(0xFF354B47),outline=Color(0xFF687D77)
+)
+private val PlannerDark=darkColorScheme(
+    primary=Color(0xFF83D6C6),onPrimary=Color(0xFF00382F),primaryContainer=Color(0xFF005047),onPrimaryContainer=Color(0xFFBCEDE3),
+    secondary=Color(0xFFB5CDC8),secondaryContainer=Color(0xFF304C48),onSecondaryContainer=Color(0xFFD7E9E6),
+    tertiary=Color(0xFFEFC18B),onTertiary=Color(0xFF432C10),tertiaryContainer=Color(0xFF5F431F),onTertiaryContainer=Color(0xFFFFDDB2),
+    background=Color(0xFF101D1B),onBackground=Color(0xFFDEEBE6),surface=Color(0xFF192926),onSurface=Color(0xFFDEEBE6),
+    surfaceVariant=Color(0xFF354B47),onSurfaceVariant=Color(0xFFCFDCD6),outline=Color(0xFF8BA29A)
+)
 
 data class EditorState(val project: Project?=null, val running: Boolean=false, val results: List<Result> = emptyList(),
                        val message: String?=null, val objective: Objective=Objective.PURCHASE_LENGTH, val invalid: Map<String,String> = emptyMap())
@@ -131,14 +162,22 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
             catch(e:Exception) { message(e.message) }
         }
     }
-    fun new(sample: Boolean) { cancel();val p=newProject(sample);_state.value=EditorState(project=p);save(p) }
+    fun new(sample: Boolean) {
+        cancel()
+        val context=getApplication<Application>()
+        val base=newProject(sample)
+        val p=base.copy(name=context.getString(if(sample) R.string.ui_sample_project_name else R.string.ui_untitled_project),
+            groups=base.groups.map { g -> g.copy(label=context.getString(R.string.ui_default_material),
+                stock=g.stock.map { it.copy(label=context.getString(R.string.ui_sample_bar)) }) })
+        _state.value=EditorState(project=p);save(p)
+    }
     fun close() { cancel();_state.value=EditorState() }
     fun duplicate(row: StoredProject) {
         viewModelScope.launch {
             try {
                 val latest=load(row) ?: return@launch
                 val original=latest.project
-                val name=original.name.codePoints().limit(113).toArray().let { String(it,0,it.size) }+" copy"
+                val name=getApplication<Application>().getString(R.string.ui_copy_name,original.name.codePoints().limit(105).toArray().let { String(it,0,it.size) })
                 save(original.copy(id=id(),name=name,revision=0),latest.drafts-"name")
             } catch(e:CancellationException) { throw e }
             catch(e:Exception) { message(e.message) }
@@ -179,16 +218,24 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
         save(updated)
     }
     fun group(gid: String, f:(Group)->Group) = edit { p -> p.copy(groups=p.groups.map { if(it.id==gid) f(it) else it }) }
-    fun objective(o:Objective) { cancel();_state.update { it.copy(objective=o,results=emptyList()) } }
-    fun calculate() {
-        val value=_state.value;val p=value.project ?: return
+    fun objective(o:Objective) { if(_state.value.objective==o) return;cancel();_state.update { it.copy(objective=o,results=emptyList()) } }
+    fun calculate():Boolean {
+        val value=_state.value;val p=value.project ?: return false
         val objective=value.objective
-        if(value.invalid.isNotEmpty()) { messageResource(R.string.ui_correct_invalid);return }
-        InputValidator.error(p,Mode.AVAILABLE,objective)?.let { message(it);return }
+        if(value.invalid.isNotEmpty()) { messageResource(R.string.ui_correct_invalid);return false }
+        InputValidator.error(p,Mode.AVAILABLE,objective)?.let {
+            when(it) {
+                "Add at least one part" -> messageResource(R.string.ui_no_parts)
+                "Unknown purchase price" -> messageResource(R.string.ui_purchase_price_required)
+                else -> message(it)
+            }
+            return false
+        }
         cancel()
         _state.update { it.copy(running=true,results=emptyList(),message=null) }
         val ticket=epoch.ticket()
         calculation=viewModelScope.launch {
+            try {
             val results=withContext(Dispatchers.Default) {
                 val job=currentCoroutineContext()[Job]!!
                 val opt=Solver.Options(cancelled={ !job.isActive })
@@ -201,7 +248,15 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
             if(epoch.current(ticket) && _state.value.project?.id==p.id && _state.value.project?.revision==p.revision && _state.value.objective==objective && _state.value.invalid.isEmpty()) {
                 _state.update { it.copy(running=false,results=results) }
             }
+            } catch(e:CancellationException) { throw e }
+            catch(e:Exception) {
+                if(epoch.current(ticket)) {
+                    _state.update { it.copy(running=false,results=emptyList()) }
+                    messageResource(R.string.ui_calculation_failed)
+                }
+            }
         }
+        return true
     }
     fun cancel() { epoch.invalidate();calculation?.cancel();calculation=null;_state.update { it.copy(running=false) } }
     fun restore(uri: Uri,onPreview:(Project)->Unit) {
@@ -233,7 +288,7 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
                         when(kind) {
                             "backup" -> stream.write(ProjectJson.encode(verifiedSnapshot).toByteArray(Charsets.UTF_8))
                             "csv" -> stream.write(Csv.plan(verifiedSnapshot,requireNotNull(plan)).toByteArray(Charsets.UTF_8))
-                            "pdf" -> Reports.pdf(verifiedSnapshot,requireNotNull(plan),stream,letter)
+                            "pdf" -> Reports.pdf(getApplication<Application>(),verifiedSnapshot,requireNotNull(plan),stream,letter)
                             else -> error("Unknown export")
                         }
                     } ?: error("Cannot open file")
@@ -251,22 +306,52 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
     var restore by remember { mutableStateOf<Project?>(null) }
     var delete by remember { mutableStateOf<StoredProject?>(null) }
     val restorePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri->vm.restore(uri){p->restore=p} } }
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp)) {
-        Text(stringResource(R.string.ui_linear_cut_planner),style=MaterialTheme.typography.headlineMedium)
-        s.message?.let { Text(it,color=MaterialTheme.colorScheme.error);TextButton(onClick={vm.message(null)}) { Text(stringResource(R.string.ui_dismiss)) } }
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal=16.dp)) {
         val project=s.project
         if(project==null) {
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Button(onClick={vm.new(false)}){Text(stringResource(R.string.ui_new))}
-                OutlinedButton(onClick={vm.new(true)}){Text(stringResource(R.string.ui_sample))}
-                OutlinedButton(onClick={restorePicker.launch(arrayOf("application/json","text/plain"))}){Text(stringResource(R.string.ui_restore))}
-            }
-            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                items(stored,key={it.id}) { row -> Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
+            LazyColumn(Modifier.weight(1f).testTag("home"),contentPadding=PaddingValues(vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                item {
+                    Text(stringResource(R.string.ui_linear_cut_planner),style=MaterialTheme.typography.headlineMedium)
+                    Text(stringResource(R.string.ui_home_subtitle),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                s.message?.let { message -> item { MessagePanel(message){vm.message(null)} } }
+                item {
+                    Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer,contentColor=MaterialTheme.colorScheme.onPrimaryContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Text(stringResource(R.string.ui_home_hero),style=MaterialTheme.typography.headlineSmall)
+                            val colors=MaterialTheme.colorScheme
+                            Canvas(Modifier.fillMaxWidth().height(24.dp)) {
+                                val gap=3.dp.toPx()
+                                val widths=listOf(.38f,.27f,.24f,.11f)
+                                var x=0f
+                                for((index,fraction) in widths.withIndex()) {
+                                    val w=size.width*fraction
+                                    drawRect(if(index==3) colors.tertiary else colors.primary,Offset(x,0f),Size((w-gap).coerceAtLeast(0f),size.height))
+                                    x+=w
+                                }
+                            }
+                            Text(stringResource(R.string.ui_home_explanation),style=MaterialTheme.typography.bodyMedium)
+                            Button(onClick={vm.new(false)},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.ui_new_project)) }
+                        }
+                    }
+                }
+                item {
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick={vm.new(true)}){Text(stringResource(R.string.ui_sample))}
+                        OutlinedButton(onClick={restorePicker.launch(arrayOf("application/json","text/plain"))}){Text(stringResource(R.string.ui_restore))}
+                    }
+                }
+                item {
+                    SectionHeading(stringResource(R.string.ui_projects))
+                    if(stored.isEmpty()) {
+                        Text(stringResource(R.string.ui_no_projects),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                items(stored,key={it.id}) { row -> OutlinedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         Text(row.name,style=MaterialTheme.typography.titleLarge)
                         FlowRow {
-                            TextButton(onClick={vm.open(row)}){Text(stringResource(R.string.ui_open))}
+                            Button(onClick={vm.open(row)}){Text(stringResource(R.string.ui_open))}
                             TextButton(onClick={vm.duplicate(row)}){Text(stringResource(R.string.ui_duplicate))}
                             TextButton(onClick={delete=row}){Text(stringResource(R.string.ui_delete))}
                         }
@@ -279,12 +364,55 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
     delete?.let { row -> AlertDialog(onDismissRequest={delete=null},title={Text(stringResource(R.string.ui_delete_project,row.name))},confirmButton={TextButton(onClick={vm.delete(row);delete=null}){Text(stringResource(R.string.ui_delete))}},dismissButton={TextButton(onClick={delete=null}){Text(stringResource(R.string.ui_cancel))}}) }
 }
 
+@Composable private fun SectionHeading(title:String,subtitle:String?=null) {
+    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text(title,style=MaterialTheme.typography.titleLarge,modifier=Modifier.semantics { heading() })
+        subtitle?.let { Text(it,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+@Composable private fun SectionCard(title:String,content:@Composable ColumnScope.()->Unit) {
+    OutlinedCard(Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            SectionHeading(title)
+            content()
+        }
+    }
+}
+
+@Composable private fun MetricTile(value:String,label:String,accent:Boolean=false) {
+    val colors=MaterialTheme.colorScheme
+    Surface(color=if(accent) colors.tertiaryContainer else colors.primaryContainer,
+        contentColor=if(accent) colors.onTertiaryContainer else colors.onPrimaryContainer,
+        shape=MaterialTheme.shapes.medium) {
+        Column(Modifier.widthIn(min=112.dp).padding(12.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+            Text(value,style=MaterialTheme.typography.headlineSmall)
+            Text(label,style=MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable private fun MessagePanel(message:String,dismiss:()->Unit) {
+    Surface(color=MaterialTheme.colorScheme.secondaryContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal=12.dp,vertical=4.dp)) {
+            Text(message,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
+            TextButton(onClick=dismiss) { Text(stringResource(R.string.ui_dismiss)) }
+        }
+    }
+}
+
+private enum class EditorSection(val title:Int) {
+    SETUP(R.string.ui_setup), PARTS(R.string.ui_parts), STOCK(R.string.ui_stock), RESULTS(R.string.ui_results)
+}
+
 @Composable private fun ColumnScope.Editor(vm:PlannerModel,s:EditorState,p:Project) {
-    var groupId by remember { mutableStateOf(p.groups.first().id) }
+    var groupId by rememberSaveable { mutableStateOf(p.groups.first().id) }
+    var section by rememberSaveable { mutableStateOf(EditorSection.SETUP) }
     var import by remember { mutableStateOf(false) }
-    var selected by remember { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf(false) }
     val paperLetter by vm.letterPaper.collectAsStateWithLifecycle()
+    val context=androidx.compose.ui.platform.LocalContext.current
     var letter by remember { mutableStateOf(paperLetter) }
     var exportPlan by remember { mutableStateOf<Plan?>(null) }
     var exportSnapshot by remember { mutableStateOf<Project?>(null) }
@@ -292,40 +420,73 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
     val pdf=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri -> uri?.let { vm.export(it,"pdf",exportPlan,exportSnapshot,letter) } }
     val backup=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let { vm.export(it,"backup",null,exportSnapshot) } }
     val g=p.groups.firstOrNull{it.id==groupId} ?: p.groups.first()
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick={vm.close()}){Text(stringResource(R.string.ui_projects))}
-        TextButton(enabled=s.invalid.isEmpty(),onClick={exportSnapshot=p;backup.launch("cut-project.json")}){Text(stringResource(R.string.ui_backup))}
-    }
-    LazyColumn(Modifier.weight(1f).testTag("editor"),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-      item("project-settings") {
-        Field(vm,"name",p.name,stringResource(R.string.ui_project_name),{ it.isNotBlank() && it.codePointCount(0,it.length)<=120 }) { v->vm.edit { it.copy(name=v) } }
-        Text(stringResource(R.string.ui_input_unit,p.unit.name))
-        FlowRow {
-            TextButton(enabled=s.invalid.isEmpty(),onClick={vm.edit{it.copy(unit=UnitKind.MM)}}){Text(stringResource(R.string.ui_mm))}
-            TextButton(enabled=s.invalid.isEmpty(),onClick={vm.edit{it.copy(unit=UnitKind.INCH)}}){Text(stringResource(R.string.ui_inch))}
+    BackHandler { if(section==EditorSection.RESULTS) section=EditorSection.SETUP else vm.close() }
+    val newMaterial=stringResource(R.string.ui_new_material)
+    val unitLabel=p.unit.label()
+    val pieceCount=p.groups.sumOf { gg->gg.parts.sumOf { it.quantity } }
+    val keyboardVisible=WindowInsets.ime.getBottom(LocalDensity.current)>0
+    Column(Modifier.fillMaxWidth().padding(top=4.dp,bottom=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick={vm.close()}){Text(stringResource(R.string.ui_projects))}
+            TextButton(enabled=s.invalid.isEmpty(),onClick={exportSnapshot=p;backup.launch("cut-project.json")}){Text(stringResource(R.string.ui_backup))}
         }
-        if(p.groups.any{gg->gg.stock.any{it.price!=null || s.invalid.containsKey(it.id+"price")}}) Text(stringResource(R.string.ui_currency_locked,p.currency.orEmpty()))
-        else Field(vm,"currency",p.currency ?: "",stringResource(R.string.ui_currency_code),{v -> v.isEmpty() || runCatching { java.util.Currency.getInstance(v).defaultFractionDigits>=0 }.getOrDefault(false) }){v->vm.edit{it.copy(currency=v.ifEmpty{null})}}
-        Text(stringResource(R.string.ui_material_groups),style=MaterialTheme.typography.titleMedium)
-        for(material in p.groups) TextButton(modifier=Modifier.semantics{this.selected=material.id==g.id},onClick={groupId=material.id}){Text((if(material.id==g.id)"● " else "")+material.label)}
-        FlowRow {
-            TextButton(enabled=p.groups.size<20,onClick={val n=Group(id(),"New material",0,0,0,0,emptyList(),emptyList());vm.edit{it.copy(groups=it.groups+n)};groupId=n.id}){Text(stringResource(R.string.ui_add_group))}
-            TextButton(enabled=p.groups.size>1,onClick={vm.edit{it.copy(groups=it.groups.filterNot{gg->gg.id==g.id})};groupId=p.groups.first{it.id!=g.id}.id}){Text(stringResource(R.string.ui_remove_group))}
+        Text(p.name,style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            for(destination in EditorSection.entries) FilterChip(selected=section==destination,onClick={section=destination},label={Text(stringResource(destination.title))},modifier=Modifier.testTag("section-"+destination.name))
+        }
+    }
+    HorizontalDivider()
+    key(section) { LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("editor"),contentPadding=PaddingValues(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+      if(section==EditorSection.SETUP) item("project-settings") {
+        SectionCard(stringResource(R.string.ui_project_settings)) {
+            Field(vm,"name",p.name,stringResource(R.string.ui_project_name),{ it.isNotBlank() && it.codePointCount(0,it.length)<=120 }) { v->vm.edit { it.copy(name=v) } }
         }
       }
-      item("group-settings-"+g.id) {
-        key(g.id,p.unit) {
+      if(section==EditorSection.SETUP) item("measurement-settings") {
+        SectionCard(stringResource(R.string.ui_measurement_settings)) {
+            Text(stringResource(R.string.ui_input_unit,p.unit.label()),style=MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected=p.unit==UnitKind.MM,enabled=s.invalid.isEmpty(),onClick={vm.edit{it.copy(unit=UnitKind.MM)}},label={Text(stringResource(R.string.ui_mm))})
+                FilterChip(selected=p.unit==UnitKind.INCH,enabled=s.invalid.isEmpty(),onClick={vm.edit{it.copy(unit=UnitKind.INCH)}},label={Text(stringResource(R.string.ui_inch))})
+            }
+            if(p.groups.any{gg->gg.stock.any{it.price!=null || s.invalid.containsKey(it.id+"price")}}) Text(stringResource(R.string.ui_currency_locked,p.currency.orEmpty()),style=MaterialTheme.typography.bodySmall)
+            else Field(vm,"currency",p.currency ?: "",stringResource(R.string.ui_currency_code),{v -> v.isEmpty() || runCatching { java.util.Currency.getInstance(v).defaultFractionDigits>=0 }.getOrDefault(false) }){v->vm.edit{it.copy(currency=v.ifEmpty{null})}}
+        }
+      }
+      if(section!=EditorSection.RESULTS) item("material-picker") {
+        SectionCard(stringResource(R.string.ui_material_groups)) {
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                for(material in p.groups) FilterChip(selected=material.id==g.id,onClick={groupId=material.id},label={Text(material.label,maxLines=2,overflow=TextOverflow.Ellipsis)})
+            }
+            if(section==EditorSection.SETUP) FlowRow {
+                TextButton(enabled=p.groups.size<20,onClick={val n=Group(id(),newMaterial,0,0,0,0,emptyList(),emptyList());vm.edit{it.copy(groups=it.groups+n)};groupId=n.id}){Text(stringResource(R.string.ui_add_group))}
+                TextButton(enabled=p.groups.size>1,onClick={vm.edit{it.copy(groups=it.groups.filterNot{gg->gg.id==g.id})};groupId=p.groups.first{it.id!=g.id}.id}){Text(stringResource(R.string.ui_remove_group))}
+            }
+        }
+      }
+      if(section==EditorSection.SETUP) item("group-settings-"+g.id) {
+        key(g.id,p.unit) { SectionCard(stringResource(R.string.ui_cut_settings)) {
             Field(vm,g.id+"label",g.label,stringResource(R.string.ui_group_name),{it.isNotBlank() && it.codePointCount(0,it.length)<=100}){v->vm.group(g.id){it.copy(label=v)}}
             Dimension(vm,g.id+"kerf",g.kerf,p.unit,stringResource(R.string.ui_blade_kerf),true){v->vm.group(g.id){it.copy(kerf=v)}}
             Dimension(vm,g.id+"start",g.startTrim,p.unit,stringResource(R.string.ui_start_trim),true){v->vm.group(g.id){it.copy(startTrim=v)}}
             Dimension(vm,g.id+"end",g.endTrim,p.unit,stringResource(R.string.ui_end_trim),true){v->vm.group(g.id){it.copy(endTrim=v)}}
             Dimension(vm,g.id+"tail",g.threshold,p.unit,stringResource(R.string.ui_reuse_threshold),true){v->vm.group(g.id){it.copy(threshold=v)}}
             Text(stringResource(R.string.ui_each_piece_reserves_one_kerf_trims_include_their_b),style=MaterialTheme.typography.bodySmall)
-            Text(stringResource(R.string.ui_parts),style=MaterialTheme.typography.titleLarge)
-        }
+        } }
+      }
+      if(section==EditorSection.PARTS) {
+      item("parts-header") {
+        SectionHeading(stringResource(R.string.ui_parts),pluralStringResource(R.plurals.ui_count_pieces,g.parts.sumOf{it.quantity},g.parts.sumOf{it.quantity}))
+        if(g.parts.isEmpty()) Text(stringResource(R.string.ui_no_parts),style=MaterialTheme.typography.bodyMedium)
+      }
+      item("part-actions-"+g.id) {
+            FlowRow {
+                TextButton(enabled=p.groups.sumOf{gg->gg.parts.sumOf{it.quantity}}<500,onClick={vm.group(g.id){it.copy(parts=it.parts+PartRow(id(),"",1000*MM,1))}}){Text(stringResource(R.string.ui_add_part))}
+                TextButton(onClick={import=true}){Text(stringResource(R.string.ui_csv_paste))}
+            }
       }
       itemsIndexed(g.parts,key={_,r->"part-"+r.id}) { index,r -> key(g.id,p.unit) {
-                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                OutlinedCard(Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.ui_part_row,index+1),style=MaterialTheme.typography.titleMedium)
                     Field(vm,r.id+"label",r.label,stringResource(R.string.ui_part_label),{it.codePointCount(0,it.length)<=100}){v->vm.group(g.id){gg->gg.copy(parts=gg.parts.map{if(it.id==r.id)it.copy(label=v)else it})}}
                     Dimension(vm,r.id+"length",r.length,p.unit,stringResource(R.string.ui_finished_length),false){v->vm.group(g.id){gg->gg.copy(parts=gg.parts.map{if(it.id==r.id)it.copy(length=v)else it})}}
@@ -340,15 +501,20 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
                     }
                 } }
             } }
-      item("part-actions-"+g.id) {
-            FlowRow {
-                TextButton(enabled=p.groups.sumOf{gg->gg.parts.sumOf{it.quantity}}<500,onClick={vm.group(g.id){it.copy(parts=it.parts+PartRow(id(),"",1000*MM,1))}}){Text(stringResource(R.string.ui_add_part))}
-                TextButton(onClick={import=true}){Text(stringResource(R.string.ui_csv_paste))}
-            }
-            Text(stringResource(R.string.ui_stock),style=MaterialTheme.typography.titleLarge)
       }
+      if(section==EditorSection.STOCK) {
+      item("stock-header") {
+          SectionHeading(stringResource(R.string.ui_stock),stringResource(R.string.ui_stock_subtitle))
+          if(g.stock.isEmpty()) Text(stringResource(R.string.ui_no_stock),style=MaterialTheme.typography.bodyMedium)
+      }
+      item("stock-actions-"+g.id) {
+            FlowRow {
+                TextButton(enabled=p.groups.sumOf{it.stock.size}<200,onClick={vm.group(g.id){it.copy(stock=it.stock+StockRow(id(),"",6000*MM,Origin.EXISTING,1))}}){Text(stringResource(R.string.ui_add_existing))}
+                TextButton(enabled=p.groups.sumOf{it.stock.size}<200,onClick={vm.group(g.id){it.copy(stock=it.stock+StockRow(id(),"",6000*MM,Origin.PURCHASE,null))}}){Text(stringResource(R.string.ui_add_purchase))}
+            }
+        }
       items(g.stock,key={r->"stock-"+r.id}) { r -> key(g.id,p.unit) {
-                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                OutlinedCard(Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text(r.origin.label())
                     Field(vm,r.id+"label",r.label,stringResource(R.string.ui_stock_label),{it.codePointCount(0,it.length)<=100}){v->vm.group(g.id){gg->gg.copy(stock=gg.stock.map{if(it.id==r.id)it.copy(label=v)else it})}}
                     Dimension(vm,r.id+"length",r.length,p.unit,stringResource(R.string.ui_stock_length),false){v->vm.group(g.id){gg->gg.copy(stock=gg.stock.map{if(it.id==r.id)it.copy(length=v)else it})}}
@@ -363,41 +529,46 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
                     TextButton(onClick={vm.group(g.id){it.copy(stock=it.stock.filterNot{ss->ss.id==r.id})}}){Text(stringResource(R.string.ui_remove_stock))}
                 } }
             } }
-      item("stock-actions-"+g.id) {
-            FlowRow {
-                TextButton(enabled=p.groups.sumOf{it.stock.size}<200,onClick={vm.group(g.id){it.copy(stock=it.stock+StockRow(id(),"",6000*MM,Origin.EXISTING,1))}}){Text(stringResource(R.string.ui_add_existing))}
-                TextButton(enabled=p.groups.sumOf{it.stock.size}<200,onClick={vm.group(g.id){it.copy(stock=it.stock+StockRow(id(),"",6000*MM,Origin.PURCHASE,null))}}){Text(stringResource(R.string.ui_add_purchase))}
+      }
+      if(section==EditorSection.SETUP) item("optimization") {
+        SectionCard(stringResource(R.string.ui_optimization)) {
+            Text(stringResource(R.string.ui_current_objective,s.objective.label()))
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected=s.objective==Objective.PURCHASE_LENGTH,onClick={vm.objective(Objective.PURCHASE_LENGTH)},label={Text(stringResource(R.string.ui_purchase_length))})
+                FilterChip(selected=s.objective==Objective.PURCHASE_COST,enabled=p.groups.none{gg->gg.stock.any{it.origin==Origin.PURCHASE && it.price==null}},onClick={vm.objective(Objective.PURCHASE_COST)},label={Text(stringResource(R.string.ui_purchase_cost))})
             }
         }
-      item("calculate") {
-        Text(stringResource(R.string.ui_current_objective,s.objective.label()))
-        FlowRow {
-            TextButton(onClick={vm.objective(Objective.PURCHASE_LENGTH)}){Text(stringResource(R.string.ui_purchase_length))}
-            TextButton(enabled=p.groups.none{gg->gg.stock.any{it.origin==Origin.PURCHASE && it.price==null}},onClick={vm.objective(Objective.PURCHASE_COST)}){Text(stringResource(R.string.ui_purchase_cost))}
-        }
-        if(s.invalid.isNotEmpty()) Text(pluralStringResource(R.plurals.ui_invalid_draft_count,s.invalid.size,s.invalid.size),color=MaterialTheme.colorScheme.error)
-        if(s.running) { LinearProgressIndicator(Modifier.fillMaxWidth());Button(onClick={vm.cancel()}){Text(stringResource(R.string.ui_cancel))} }
-        else Button(enabled=s.invalid.isEmpty(),onClick={vm.calculate();selected=0}){Text(stringResource(R.string.ui_calculate))}
       }
+      if(section==EditorSection.RESULTS) {
+        if(s.results.isEmpty()) item("empty-results") {
+            SectionHeading(stringResource(R.string.ui_results),stringResource(if(s.running) R.string.ui_calculating else R.string.ui_no_results))
+            if(s.running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top=12.dp))
+        }
         if(s.results.isNotEmpty()) {
           item("result-selector") {
-            Text(stringResource(R.string.ui_results),style=MaterialTheme.typography.titleLarge)
-            for((i,result) in s.results.withIndex()) {
-                val isSelected=selected==i
-                TextButton(modifier=Modifier.semantics{this.selected=isSelected},onClick={selected=i}){Text(stringResource(R.string.ui_mode_status,(result.plan?.mode ?: if(i==0)Mode.AVAILABLE else Mode.PURCHASE_ONLY).label(),result.outcome.label()))}
+            SectionHeading(stringResource(R.string.ui_results))
+            if(s.results.size>1) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                for((i,result) in s.results.withIndex()) {
+                    FilterChip(selected=selected==i,onClick={selected=i},label={Text(stringResource(R.string.ui_mode_status,(result.plan?.mode ?: if(i==0)Mode.AVAILABLE else Mode.PURCHASE_ONLY).label(),result.outcome.label()))})
+                }
             }
           }
             val result=s.results[selected.coerceIn(0,s.results.lastIndex)]
             val plan=result.plan
             if(plan!=null) {
                 val complete=plan.outcome in listOf(Outcome.OPTIMAL,Outcome.COMPLETE_BEST_FOUND)
+                val decimal=DecimalFormatSymbols.getInstance().decimalSeparator
                 fun dim(value:Long):String {
-                    val shown=Lengths.display(value,p.unit)
-                    return shown+" "+p.unit.name.lowercase()+(if(shown.startsWith("≈")) " (${Lengths.exactMm(value)} mm exact)" else "")
+                    val shown=Lengths.display(value,p.unit).replace('.',decimal)
+                    return shown+" "+unitLabel+(if(shown.startsWith("≈")) " (${Lengths.exactMm(value)} mm)" else "")
                 }
               item("result-summary") {
-                Text(plan.outcome.label(),style=MaterialTheme.typography.titleMedium)
+                SectionCard(plan.outcome.label()) {
                 val total=plan.totals
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    MetricTile(total.count.toString(),stringResource(R.string.ui_bars_used))
+                    MetricTile(dim(total.scrap),stringResource(R.string.ui_scrap),accent=true)
+                }
                 val price=total.cost?.let { cost->p.currency?.let { currency->Money.display(cost,currency)+" "+currency } ?: "$cost minor units" } ?: stringResource(R.string.ui_unknown)
                 Text(stringResource(R.string.ui_purchase_summary,dim(total.purchased),price))
                 if(s.results.size==2 && s.results.all{it.outcome in setOf(Outcome.OPTIMAL,Outcome.COMPLETE_BEST_FOUND)}) {
@@ -409,6 +580,11 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
                 Text(stringResource(R.string.ui_gross_stock,dim(total.gross)))
                 if(total.gross>0) Text(stringResource(R.string.ui_yield,total.finished.toBigDecimal().multiply(100.toBigDecimal()).divide(total.gross.toBigDecimal(),2,java.math.RoundingMode.HALF_UP).toPlainString()))
                 Text(stringResource(R.string.ui_loss_summary,dim(total.kerf),dim(total.trim),dim(total.reusable),dim(total.scrap)))
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Button(enabled=complete,onClick={exportSnapshot=p;exportPlan=plan;letter=paperLetter;preview=true}){Text(stringResource(R.string.ui_pdf_preview))}
+                    OutlinedButton(enabled=complete,onClick={exportSnapshot=p;exportPlan=plan;csv.launch("cut-plan.csv")}){Text(stringResource(R.string.ui_csv_export))}
+                }
+                }
               }
                 for((mg,gp) in p.groups.zip(plan.groups)) {
                   item("result-group-"+mg.id) {
@@ -422,20 +598,31 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
                   }
                     items(gp.bars,key={b->"bar-"+mg.id.length+":"+mg.id+b.stockId.length+":"+b.stockId+":"+b.ordinal}) { b ->
                         val stock=mg.stock.first{it.id==b.stockId}
-                        Text(stringResource(R.string.ui_bar_summary,stock.label,b.ordinal,dim(stock.length)))
-                        CutDiagram(mg,b,stock)
-                        Text(b.pieces.joinToString(" · "){pc-> val r=mg.parts.first{it.id==pc.rowId};"${r.label} #${pc.ordinal}: ${dim(r.length)}"})
-                        Text(stringResource(R.string.ui_bar_loss,Lengths.exactMm(b.kerf),Lengths.exactMm(b.trim),Lengths.exactMm(b.remainder),b.tail.label()))
+                        SectionCard(stringResource(R.string.ui_bar_summary,stock.label,b.ordinal,dim(stock.length))) {
+                            CutDiagram(mg,b,stock)
+                            Text(b.pieces.joinToString(" · "){pc-> val r=mg.parts.first{it.id==pc.rowId};"${r.label} #${pc.ordinal}: ${dim(r.length)}"})
+                            Text(stringResource(R.string.ui_bar_loss,Lengths.exactMm(b.kerf),Lengths.exactMm(b.trim),Lengths.exactMm(b.remainder),b.tail.label()),style=MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
-              item("export-actions") {
-                FlowRow {
-                    TextButton(enabled=complete,onClick={exportSnapshot=p;exportPlan=plan;csv.launch("cut-plan.csv")}){Text(stringResource(R.string.ui_csv_export))}
-                    TextButton(enabled=complete,onClick={exportSnapshot=p;exportPlan=plan;letter=paperLetter;preview=true}){Text(stringResource(R.string.ui_pdf_preview))}
-                }
-              }
             } else item("result-error") { Text(result.error ?: result.outcome.label()) }
         }
+      }
+    } }
+    if(!keyboardVisible) {
+    HorizontalDivider()
+    Column(Modifier.padding(vertical=8.dp).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        s.message?.let { MessagePanel(it){vm.message(null)} }
+        if(s.invalid.isNotEmpty()) Text(pluralStringResource(R.plurals.ui_invalid_draft_count,s.invalid.size,s.invalid.size),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+        else Text(if(s.running) stringResource(R.string.ui_calculating) else if(s.results.isNotEmpty()) stringResource(R.string.ui_calculation_finished)
+          else pluralStringResource(R.plurals.ui_count_pieces,pieceCount,pieceCount),style=MaterialTheme.typography.bodySmall,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
+        if(s.running) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            OutlinedButton(onClick={vm.cancel();vm.messageResource(R.string.ui_status_cancelled)},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_cancel))}
+        } else Button(enabled=s.invalid.isEmpty(),modifier=Modifier.fillMaxWidth().testTag("calculate"),onClick={
+            if(vm.calculate()) { selected=0;section=EditorSection.RESULTS }
+        }){Text(stringResource(if(s.results.isNotEmpty()) R.string.ui_recalculate else R.string.ui_calculate))}
+    }
     }
     if(import) ImportDialog(p.unit,500-p.groups.sumOf{gg->gg.parts.sumOf{it.quantity}},onDismiss={import=false},onCommit={rows->if(p.groups.sumOf{gg->gg.parts.sumOf{it.quantity}}+rows.sumOf{it.quantity}<=500) {vm.group(g.id){it.copy(parts=it.parts+rows)};import=false} else vm.messageResource(R.string.ui_max_pieces)})
     if(preview) {
@@ -443,7 +630,7 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
         if(snapshot!=null && plan!=null) AlertDialog(onDismissRequest={preview=false},title={Text(stringResource(R.string.ui_workshop_report_preview))},text={
             Column(Modifier.heightIn(max=440.dp).verticalScroll(rememberScrollState())) {
                 PdfPreview(snapshot,plan,letter)
-                Text(Reports.summary(snapshot,plan).joinToString("\n"))
+                Text(Reports.summary(context,snapshot,plan).joinToString("\n"))
                 LabeledCheckbox(letter,{letter=it;vm.setLetterPaper(it)},stringResource(R.string.ui_letter_paper_unchecked_a4))
             }
         },confirmButton={TextButton(onClick={preview=false;pdf.launch("cut-plan.pdf")}){Text(stringResource(R.string.ui_save_pdf))}},dismissButton={TextButton(onClick={preview=false}){Text(stringResource(R.string.ui_cancel))}})
@@ -451,6 +638,7 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
 }
 
 
+@Composable private fun UnitKind.label()=stringResource(if(this==UnitKind.MM) R.string.ui_mm else R.string.ui_inch)
 @Composable private fun Origin.label()=stringResource(if(this==Origin.EXISTING) R.string.ui_origin_existing else R.string.ui_origin_purchase)
 @Composable private fun Mode.label()=stringResource(if(this==Mode.AVAILABLE) R.string.ui_mode_available else R.string.ui_mode_purchase)
 @Composable private fun Objective.label()=stringResource(if(this==Objective.PURCHASE_LENGTH) R.string.ui_purchase_length else R.string.ui_purchase_cost)
@@ -470,12 +658,17 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
     var raw by remember(key,value,draft){mutableStateOf(draft ?: value)}
     val error=draft!=null
     OutlinedTextField(value=raw,onValueChange={ if(it.length>4096) vm.messageResource(R.string.ui_field_too_long) else {val ok=valid(it);if(vm.field(key,it,ok,changed)) raw=it} },label={Text(label)},isError=error,
-        supportingText=if(error){{ Text(stringResource(R.string.ui_invalid_value)) }}else null,modifier=Modifier.fillMaxWidth(),singleLine=true)
+        supportingText=if(error){{ Text(stringResource(R.string.ui_invalid_value)) }}else null,
+        keyboardOptions=KeyboardOptions(keyboardType=when {
+            key.endsWith("quantity") || key.endsWith("qty") -> KeyboardType.Number
+            key.endsWith("price") -> KeyboardType.Decimal
+            else -> KeyboardType.Text
+        }),modifier=Modifier.fillMaxWidth(),singleLine=true)
 }
 @Composable private fun Dimension(vm:PlannerModel,key:String,value:Long,unit:UnitKind,label:String,zero:Boolean,changed:(Long)->Unit) {
     val display=Lengths.display(value,unit);val sep=DecimalFormatSymbols.getInstance().decimalSeparator
     val rendered=display.replace('.',sep)
-    Field(vm,key,rendered,"$label (${unit.name.lowercase()})",{v->runCatching { Lengths.parse(v,unit,sep).let{zero||it>0} }.getOrDefault(false)}){changed(Lengths.parse(it,unit,sep))}
+    Field(vm,key,rendered,"$label (${unit.label()})",{v->runCatching { Lengths.parse(v,unit,sep).let{zero||it>0} }.getOrDefault(false)}){changed(Lengths.parse(it,unit,sep))}
     if(display.startsWith("≈")) Text(stringResource(R.string.ui_exact_mm,Lengths.exactMm(value)),style=MaterialTheme.typography.bodySmall)
 }
 @Composable private fun CutDiagram(g:Group,b:Bar,s:StockRow) {
@@ -498,11 +691,12 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
     }
 }
 
-private data class ImportRequest(val text:String,val delimiter:Char,val header:Boolean,val label:String,val length:String,val quantity:String)
+private data class ImportRequest(val text:String,val delimiter:Char,val header:Boolean,val label:String,val length:String,val quantity:String,val decimalSeparator:Char)
 @Composable private fun ImportDialog(unit:UnitKind,remainingPieces:Int,onDismiss:()->Unit,onCommit:(List<PartRow>)->Unit) {
     var text by remember{mutableStateOf("label,length,quantity\n")}
     var parsed by remember { mutableStateOf<PartImport.Preview?>(null) }
-    var tsv by remember { mutableStateOf(false) }
+    var delimiter by remember { mutableStateOf(',') }
+    var decimalSeparator by remember { mutableStateOf('.') }
     var header by remember { mutableStateOf(true) }
     var labelColumn by remember { mutableStateOf("1") }
     var lengthColumn by remember { mutableStateOf("2") }
@@ -515,7 +709,7 @@ private data class ImportRequest(val text:String,val delimiter:Char,val header:B
         val input=request ?: return@LaunchedEffect
         val result=withContext(Dispatchers.Default) {
             runCatching {
-                Csv.parts(input.text,unit,input.delimiter,PartImport.Mapping(input.label.takeIf{it.isNotBlank()}?.toInt()?.minus(1),input.length.toInt()-1,input.quantity.toInt()-1),input.header)
+                Csv.parts(input.text,unit,input.delimiter,PartImport.Mapping(input.label.takeIf{it.isNotBlank()}?.toInt()?.minus(1),input.length.toInt()-1,input.quantity.toInt()-1),input.header,input.decimalSeparator)
             }.getOrElse{PartImport.Preview(emptyList(),listOf(it.message?:"Malformed CSV"))}
         }
         if(request==input) { parsed=result;parsing=false;request=null }
@@ -530,18 +724,27 @@ private data class ImportRequest(val text:String,val delimiter:Char,val header:B
                 .onSuccess{v->if(editEpoch==readEpoch){reset();text=v}}.onFailure{e->if(editEpoch==readEpoch)parsed=PartImport.Preview(emptyList(),listOf(e.message?:"Read failed"))}
         }
     }}
-    AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.ui_import_parts,unit.name))},text={
+    AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.ui_import_parts,unit.label()))},text={
         LazyColumn(Modifier.heightIn(max=480.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
           item {
             TextButton(onClick={picker.launch(arrayOf("text/*","application/octet-stream"))}){Text(stringResource(R.string.ui_choose_a_file))}
-            LabeledCheckbox(tsv,{tsv=it;reset()},stringResource(R.string.ui_tab_separated))
+            Text(stringResource(R.string.ui_delimiter),style=MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                for((value,label) in listOf(',' to R.string.ui_delimiter_comma,';' to R.string.ui_delimiter_semicolon,'\t' to R.string.ui_delimiter_tab))
+                    FilterChip(selected=delimiter==value,onClick={delimiter=value;reset()},label={Text(stringResource(label))})
+            }
+            Text(stringResource(R.string.ui_decimal_separator),style=MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                for((value,label) in listOf('.' to R.string.ui_decimal_dot,',' to R.string.ui_decimal_comma))
+                    FilterChip(selected=decimalSeparator==value,onClick={decimalSeparator=value;reset()},label={Text(stringResource(label))})
+            }
             OutlinedTextField(value=text,onValueChange={if(it.length<=1024*1024){text=it;reset()}},label={Text(stringResource(R.string.ui_paste_label_length_quantity))},maxLines=6)
             LabeledCheckbox(header,{header=it;reset()},stringResource(R.string.ui_first_row_header))
             Text(stringResource(R.string.ui_mapping_help))
             OutlinedTextField(value=labelColumn,onValueChange={labelColumn=it.take(3);reset()},label={Text(stringResource(R.string.ui_label_column))},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
             OutlinedTextField(value=lengthColumn,onValueChange={lengthColumn=it.take(3);reset()},label={Text(stringResource(R.string.ui_length_column))},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
             OutlinedTextField(value=quantityColumn,onValueChange={quantityColumn=it.take(3);reset()},label={Text(stringResource(R.string.ui_quantity_column))},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
-            Button(enabled=!parsing,onClick={editEpoch++;parsed=null;parsing=true;request=ImportRequest(text,if(tsv)'\t' else ',',header,labelColumn,lengthColumn,quantityColumn)}){Text(stringResource(R.string.ui_preview))}
+            Button(enabled=!parsing,onClick={editEpoch++;parsed=null;parsing=true;request=ImportRequest(text,delimiter,header,labelColumn,lengthColumn,quantityColumn,decimalSeparator)}){Text(stringResource(R.string.ui_preview))}
             if(parsing) LinearProgressIndicator(Modifier.fillMaxWidth())
           }
             parsed?.let { result ->
@@ -568,7 +771,7 @@ private data class RenderedPage(val bitmap: android.graphics.Bitmap, val page: I
             runCatching {
                 val file=java.io.File.createTempFile("cut-preview-", ".pdf",context.cacheDir)
                 try {
-                    file.outputStream().use{Reports.pdf(p,plan,it,letter)}
+                    file.outputStream().use{Reports.pdf(context,p,plan,it,letter)}
                     val descriptor=android.os.ParcelFileDescriptor.open(file,android.os.ParcelFileDescriptor.MODE_READ_ONLY)
                     val renderer=try{android.graphics.pdf.PdfRenderer(descriptor)}catch(e:Exception){descriptor.close();throw e}
                     renderer.use { r->

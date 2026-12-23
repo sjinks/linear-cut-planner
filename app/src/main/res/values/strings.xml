@@ -118,8 +118,65 @@
   <string name="ui_correct_invalid">Correct invalid fields first</string>
   <string name="ui_stale_request">The request is stale. Recalculate or reopen export.</string>
   <string name="ui_file_saved">File saved</string>
-  <plurals name="ui_count_bars"><item quantity="one">%d bar</item><item quantity="other">%d bars</item></plurals>
-  <plurals name="ui_count_rows"><item quantity="one">%d row</item><item quantity="other">%d rows</item></plurals>
-  <plurals name="ui_count_pieces"><item quantity="one">%d piece</item><item quantity="other">%d pieces</item></plurals>
-  <plurals name="ui_count_groups"><item quantity="one">%d material group</item><item quantity="other">%d material groups</item></plurals>
+  <plurals name="ui_count_bars">
+    <item quantity="one">%d bar</item>
+    <item quantity="other">%d bars</item>
+  </plurals>
+  <plurals name="ui_count_rows">
+    <item quantity="one">%d row</item>
+    <item quantity="other">%d rows</item>
+  </plurals>
+  <plurals name="ui_count_pieces">
+    <item quantity="one">%d piece</item>
+    <item quantity="other">%d pieces</item>
+  </plurals>
+  <plurals name="ui_count_groups">
+    <item quantity="one">%d material group</item>
+    <item quantity="other">%d material groups</item>
+  </plurals>
+  <string name="ui_home_subtitle">Offline cutting optimizer</string>
+  <string name="ui_home_hero">Plan cuts. Waste less.</string>
+  <string name="ui_home_explanation">Enter the parts you need and the lengths you have. Get a cutting plan with material usage and scrap totals.</string>
+  <string name="ui_new_project">New project</string>
+  <string name="ui_no_projects">No saved projects yet. Start a project or try the sample to see how it works.</string>
+  <string name="ui_setup">Setup</string>
+  <string name="ui_project_settings">Project details</string>
+  <string name="ui_measurement_settings">Measurements and currency</string>
+  <string name="ui_cut_settings">Cutting settings</string>
+  <string name="ui_optimization">Optimization</string>
+  <string name="ui_no_parts">Add the finished lengths you need, or import a spreadsheet.</string>
+  <string name="ui_stock_subtitle">Lengths available for cutting</string>
+  <string name="ui_no_stock">Add existing stock or lengths you can purchase.</string>
+  <string name="ui_no_results">Calculate a cutting plan to see material usage and individual cuts here.</string>
+  <string name="ui_calculating">Calculating cutting plan…</string>
+  <string name="ui_calculation_finished">Calculation finished</string>
+  <string name="ui_recalculate">Recalculate</string>
+  <string name="ui_calculation_failed">Calculation failed. Review your inputs and try again.</string>
+  <string name="ui_sample_project_name">Sample cutting job</string>
+  <string name="ui_untitled_project">Untitled project</string>
+  <string name="ui_default_material">Steel profile</string>
+  <string name="ui_sample_bar">6 m bar</string>
+  <string name="ui_new_material">New material</string>
+  <string name="ui_copy_name">%1$s copy</string>
+  <string name="ui_delimiter">Column separator</string>
+  <string name="ui_delimiter_comma">Comma</string>
+  <string name="ui_delimiter_semicolon">Semicolon</string>
+  <string name="ui_delimiter_tab">Tab</string>
+  <string name="ui_decimal_separator">Decimal separator in lengths</string>
+  <string name="ui_decimal_dot">Dot (1.5)</string>
+  <string name="ui_decimal_comma">Comma (1,5)</string>
+  <string name="ui_purchase_price_required">Enter all purchase prices before optimizing cost.</string>
+  <string name="report_minor_units">%1$d minor units</string>
+  <string name="report_generated">Generated: %1$s UTC</string>
+  <string name="report_revision">Revision %1$d · %2$s · %3$s</string>
+  <string name="report_parts">Parts %1$s / kerf %2$s / trim %3$s</string>
+  <string name="report_remainders">Reusable %1$s / scrap %2$s</string>
+  <string name="report_purchase_list">Stock list</string>
+  <string name="report_price_bar"> (%1$s per bar)</string>
+  <string name="report_group_settings">Kerf %1$s; trim %2$s + %3$s</string>
+  <string name="report_bar_loss">Kerf %1$s; trim %2$s; remainder %3$s (%4$s)</string>
+  <string name="report_verify">Verify blade width, trim, dimensions, workholding and suitability independently before cutting.</string>
+  <string name="report_page">Page %1$d / %2$d</string>
+  <string name="ui_bars_used">Bars used</string>
+  <string name="ui_scrap">Scrap</string>
 </resources>
