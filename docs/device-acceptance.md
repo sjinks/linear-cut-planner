@@ -1,4 +1,4 @@
-# Device acceptance checklist (pending)
+# Device acceptance checklist
 
 Keep the test application in a sandbox project. Do not use a generated cut
 sheet on a saw without verifying the actual dimensions, blade width, trim,
@@ -14,11 +14,13 @@ adb devices
 ```
 
 Use a test device or emulator without unrelated personal data. Tests create
-sample projects and a temporary database. CI builds and compiles the
-instrumentation test APK but does not imply execution. Record Android version,
-device model, screen size, font scale, actual test summary and any failures.
+sample projects and a temporary database. The managed Android 14 emulator
+run passed all five instrumentation tests; see [verification.md](verification.md).
+Physical-device execution is still pending. For subsequent device runs, record
+Android version, device model, screen size, font scale, actual test summary
+and any failures.
 
-## Manual smoke test
+## Manual smoke test (pending)
 
 1. Open in airplane mode without an account. Select **Sample**, scroll to
    Calculate and tap it. Expect one 6,000 mm bar, 5,700 mm finished pieces,
@@ -48,6 +50,45 @@ device model, screen size, font scale, actual test summary and any failures.
 7. Validate a representative real job against an independently calculated
    cutting plan. Record exact input, expected cuts, stock and loss accounting.
 
+## Spreadsheet-to-plan acceptance fixture (pending)
+
+Use a separate sample project with one 6,000 mm stock bar, 3 mm kerf,
+5 mm trim at each end and a 300 mm reusable-remainder threshold. The
+synthetic spreadsheet below uses Ukrainian-style semicolon separators
+and decimal commas:
+
+```csv
+Кількість;Мітка;Довжина
+2;"Стійка; ліва";1250,5
+1;"Стійка ""права""";1250,5
+1;Перекладина;2200,25
+```
+
+**Known 0.1.1 limitation:** the importer supports comma/tab delimiters
+and dot-decimal lengths only. This native export is not supported; do
+not silently reinterpret dimensions. For the current-build control,
+paste this tab-separated version (only the length decimals have changed):
+
+```tsv
+Кількість	Мітка	Довжина
+2	"Стійка; ліва"	1250.5
+1	"Стійка ""права"""	1250.5
+1	Перекладина	2200.25
+```
+
+Select millimetres, tab delimiter, header on, label=2, length=3 and
+quantity=1 (one-based). Confirm three preview rows and four pieces,
+unique row identities and preserved quoted labels. After importing,
+expect one bar: 5,951.75 mm finished + 12 mm kerf + 10 mm trim +
+26.25 mm scrap = 6,000 mm, with no unassigned pieces. Reconcile the
+exported plan against these quantities and dimensions. Retain the
+original input if conversion is required. A future locale-aware import
+should offer explicit delimiter and decimal choices, preserve the
+current default, and reject ambiguous mixed/thousands-style lengths.
+
+This fixture supplements, but does not replace, acceptance of actual
+fabrication jobs.
+
 ## Debug build updates
 
 The 0.1.1 APK uses the separate debug app ID and launcher name Linear Cut
@@ -58,12 +99,15 @@ debug APKs from fresh development computers may not be in-place updates. Do
 not remove an installation containing important data without a verified backup.
 No production signing or Play Console publication has been performed.
 
-## Prepared CI runner (not executed)
+## Verified CI runner (Android emulator)
 
 The manual `Android device validation` workflow uses the AGP managed
 Pixel 2/API 34 device and a single GitHub-hosted Linux runner, with a
-25-minute cap. It requires an authorized repository and available Actions
-minutes. It is not scheduled or triggered by ordinary source changes.
+25-minute cap. The first successful execution was
+[run #4](https://github.com/sjinks/linear-cut-planner/actions/runs/51416495757):
+five tests passed on API 34, with zero failures or skips. This does not
+establish physical-device or field acceptance. The workflow is not
+scheduled or triggered by ordinary source changes.
 GitHub documents Android acceleration on hosted Linux runners:
 https://docs.github.com/en/actions/reference/runners/github-hosted-runners
 Managed device configuration:
