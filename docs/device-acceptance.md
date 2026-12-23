@@ -14,18 +14,20 @@ adb devices
 ```
 
 Use a test device or emulator without unrelated personal data. Tests create
-sample projects and a temporary database. The managed Android 14 emulator
-run passed all five instrumentation tests; see [verification.md](verification.md).
+sample projects and a temporary database. The 0.1.2 managed Android 14 emulator
+run passed seven instrumentation tests; see [verification.md](verification.md).
 A preliminary 0.1.1 physical-phone smoke test opened the app and revealed
-UI hierarchy and calculation-feedback issues; full 0.1.2 device acceptance
-remains pending. For subsequent device runs, record
+UI hierarchy and calculation-feedback issues; 0.1.2 improved these and received
+additional physical-phone feedback. Full 0.1.3 device acceptance remains pending. For subsequent device runs, record
 Android version, device model, screen size, font scale, actual test summary
 and any failures.
 
 ## Manual smoke test (pending)
 
-1. Open in airplane mode without an account. Select **Sample**, then tap the persistent
-   **Calculate** button. Results should open automatically, with a visible status. Expect one 6,000 mm bar, 5,700 mm finished pieces,
+1. Open in airplane mode without an account. Select **Sample**, tap **Next: Parts**,
+   then **Next: Stock**, and **Calculate**. Results should open automatically,
+   with a visible status. Confirm the numbered steps support direct navigation,
+   and Back returns to the previous step. Expect one 6,000 mm bar, 5,700 mm finished pieces,
    9 mm kerf, 291 mm scrap (300 mm reuse threshold), no unassigned pieces,
    and "Proven optimal".
 2. Switch to inch display, then back. Values and the subsequent plan must
@@ -52,7 +54,15 @@ and any failures.
 7. Set app language to Ukrainian (Android 13+ App languages); repeat sample,
    calculation, PDF preview and plural-count labels. Confirm the status and
    top/bottom system bars remain readable.
-8. Validate a representative real job against an independently calculated
+8. Save a named material profile from Setup. Restart the app, create a new
+   project and apply the profile. Confirm exact material name, kerf, trims,
+   remainder threshold and standard purchase lengths are restored. Verify no
+   part rows, prices, quantities, existing inventory or supplier labels are
+   copied into the new project. Reapply it; purchase lengths must not duplicate.
+   Applying it to another populated group must preserve existing parts and
+   stock and explain which cutting settings change. Test duplicate names and
+   deletion. Project JSON backups do not include device-local profile presets.
+9. Validate a representative real job against an independently calculated
    cutting plan. Record exact input, expected cuts, stock and loss accounting.
 
 ## Spreadsheet-to-plan acceptance fixture (pending)
@@ -95,7 +105,7 @@ fabrication jobs.
 
 ## Debug build updates
 
-The 0.1.1 and 0.1.2 APKs use the separate debug app ID and launcher name Linear Cut
+The 0.1.1 and later APKs use the separate debug app ID and launcher name Linear Cut
 Planner Dev. It can install alongside the first 0.1.0 prototype; export and
 restore JSON to move confirmed valid inputs between them. The debuggable APK
 is signed with a temporary debug certificate, not a production key. Future

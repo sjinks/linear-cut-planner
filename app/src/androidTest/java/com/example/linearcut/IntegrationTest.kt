@@ -3,10 +3,13 @@ package com.example.linearcut
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.room.Room
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.linearcut.solver.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -21,17 +24,24 @@ class IntegrationTest {
         compose.onNodeWithText("Sample").performClick()
         compose.onNodeWithTag("section-SETUP").assertIsSelected()
         compose.onNodeWithText("Project details").assertIsDisplayed()
-        compose.onNodeWithTag("section-PARTS").performClick()
+        compose.onNodeWithTag("calculate").assertDoesNotExist()
+        compose.onNodeWithTag("next").assertIsDisplayed().performClick()
         compose.onNodeWithTag("section-PARTS").assertIsSelected()
-        compose.onNodeWithTag("section-STOCK").performClick()
+        compose.onNodeWithTag("calculate").assertDoesNotExist()
+        // Users may jump between sections without losing the guided Next flow.
+        compose.onNodeWithTag("section-SETUP").performClick()
+        compose.onNodeWithTag("section-SETUP").assertIsSelected()
+        compose.onNodeWithTag("section-PARTS").performClick()
+        compose.onNodeWithTag("next").assertIsDisplayed().performClick()
         compose.onNodeWithTag("section-STOCK").assertIsSelected()
-        // Calculate remains visible in every input section. Success opens results
-        // without an extra scroll or navigation gesture.
+        compose.onNodeWithTag("next").assertDoesNotExist()
+        // Calculate is the final input action and opens Results automatically.
         compose.onNodeWithTag("calculate").assertIsDisplayed().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Proven optimal").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("section-RESULTS").assertIsSelected()
         compose.onNodeWithText("Proven optimal").assertIsDisplayed()
         compose.onNodeWithText("Calculation finished").assertIsDisplayed()
+        compose.onNodeWithTag("calculate").assert(hasText("Recalculate"))
         compose.onNodeWithTag("editor").performScrollToNode(hasText("PDF preview"))
         compose.onNodeWithText("PDF preview").performClick()
         compose.onNodeWithText("Workshop report preview").assertIsDisplayed()
@@ -39,9 +49,93 @@ class IntegrationTest {
 
     @Test fun emptyProjectHasVisibleValidationFeedback() {
         compose.onNodeWithText("New project").performClick()
+        compose.onNodeWithTag("section-STOCK").performClick()
         compose.onNodeWithTag("calculate").assertIsDisplayed().performClick()
-        compose.onNodeWithTag("section-SETUP").assertIsSelected()
         compose.onNodeWithText("Dismiss").assertIsDisplayed()
+        compose.onNodeWithText("Proven optimal").assertDoesNotExist()
+    }
+
+    private fun editField(label: String, value: String) {
+        val field = hasText(label) and hasSetTextAction()
+        compose.onNodeWithTag("editor").performScrollToNode(field)
+        compose.onNode(field).performTextReplacement(value)
+        val activity = compose.activity
+        compose.runOnUiThread {
+            WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                .hide(WindowInsetsCompat.Type.ime())
+        }
+        compose.waitUntil(5_000) { compose.onNodeWithTag("section-SETUP").isDisplayed() }
+    }
+
+    @Test fun materialProfileReusedInNewProjectAfterActivityRecreation() {
+        val suffix = java.util.UUID.randomUUID().toString().take(8)
+        val profileName = "Preset $suffix"
+        val targetName = "Reuse $suffix"
+        val materialName = "Steel $suffix"
+        compose.onNodeWithTag("home").performScrollToNode(hasText("Sample"))
+        compose.onNodeWithText("Sample").performClick()
+        editField("Group name", materialName)
+        editField("Blade kerf (mm)", "2.75")
+        compose.onNodeWithTag("section-STOCK").performClick()
+        // The source job has parts, a non-zero purchase price, a purchase
+        // quantity limit and a physical stock row. None of those may leak.
+        editField("Maximum (blank = unlimited)", "7")
+        compose.onNodeWithTag("editor").performScrollToNode(hasText("Add existing"))
+        compose.onNodeWithText("Add existing").performClick()
+        compose.onNodeWithTag("section-SETUP").performClick()
+        compose.onNodeWithTag("editor").performScrollToNode(hasTestTag("save-profile"))
+        compose.onNodeWithTag("save-profile").performClick()
+        compose.onNodeWithTag("profile-name").performTextReplacement(profileName)
+        compose.onNodeWithTag("confirm-save-profile").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("confirm-save-profile").fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithTag("editor").performScrollToNode(hasText("Projects"))
+        compose.onNodeWithText("Projects").performClick()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("home").performScrollToNode(hasText("New project"))
+        compose.onNodeWithText("New project").performClick()
+        editField("Project name", targetName)
+        compose.onNodeWithTag("editor").performScrollToNode(hasTestTag("apply-profile"))
+        compose.onNodeWithTag("apply-profile").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText(profileName).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(profileName).performClick()
+        compose.onNodeWithTag("confirm-apply-profile").performClick()
+        compose.onNodeWithTag("apply-profile-confirmed").performClick()
+        compose.onNodeWithTag("editor").performScrollToNode(hasText("Blade kerf (mm)"))
+        compose.onNode(hasText("Blade kerf (mm)") and hasSetTextAction()).assertIsDisplayed()
+        compose.onNodeWithTag("section-STOCK").performClick()
+        compose.onNodeWithTag("editor").performScrollToNode(hasText("Stock length (mm)"))
+        compose.onNode(hasText("Stock length (mm)") and hasSetTextAction()).assertIsDisplayed()
+
+        // Observe the independently stored project written by the real UI.
+        // Do not infer isolation merely from rows currently in a lazy viewport.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = ProjectDatabase.open(context)
+        try {
+            var persisted: Project? = null
+            compose.waitUntil(5_000) {
+                persisted = runBlocking {
+                    db.projects().all().first().firstOrNull { it.name == targetName }
+                        ?.let { ProjectJson.decode(it.snapshot) }
+                }
+                persisted?.groups?.singleOrNull()?.kerf == 2_750_000L
+            }
+            val applied = requireNotNull(persisted).groups.single()
+            assertEquals(materialName, applied.label)
+            assertEquals(2_750_000L, applied.kerf)
+            assertEquals(0L, applied.startTrim)
+            assertEquals(0L, applied.endTrim)
+            assertEquals(300 * MM, applied.threshold)
+            assertTrue(applied.parts.isEmpty())
+            val stock = applied.stock.single()
+            assertEquals(Origin.PURCHASE, stock.origin)
+            assertEquals(6000 * MM, stock.length)
+            assertNull(stock.quantity)
+            assertNull(stock.price)
+        } finally { db.close() }
     }
 
     @Test fun ukrainianResourcesAreAvailable() {

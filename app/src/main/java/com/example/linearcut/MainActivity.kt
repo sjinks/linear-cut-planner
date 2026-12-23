@@ -24,6 +24,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -47,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.lifecycle.AndroidViewModel
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import android.content.Context
@@ -84,14 +87,14 @@ private val PlannerLight=lightColorScheme(
     secondary=Color(0xFF415F5D),onSecondary=Color.White,secondaryContainer=Color(0xFFD7E9E6),onSecondaryContainer=Color(0xFF163331),
     tertiary=Color(0xFF79562B),onTertiary=Color.White,tertiaryContainer=Color(0xFFFFDDB2),onTertiaryContainer=Color(0xFF2D1600),
     background=Color(0xFFF3F6F5),onBackground=Color(0xFF172725),surface=Color.White,onSurface=Color(0xFF172725),
-    surfaceVariant=Color(0xFFE0E9E6),onSurfaceVariant=Color(0xFF354B47),outline=Color(0xFF687D77)
+    surfaceVariant=Color(0xFFE0E9E6),onSurfaceVariant=Color(0xFF354B47),outline=Color(0xFF687D77),outlineVariant=Color(0xFF687D77)
 )
 private val PlannerDark=darkColorScheme(
     primary=Color(0xFF83D6C6),onPrimary=Color(0xFF00382F),primaryContainer=Color(0xFF005047),onPrimaryContainer=Color(0xFFBCEDE3),
     secondary=Color(0xFFB5CDC8),secondaryContainer=Color(0xFF304C48),onSecondaryContainer=Color(0xFFD7E9E6),
     tertiary=Color(0xFFEFC18B),onTertiary=Color(0xFF432C10),tertiaryContainer=Color(0xFF5F431F),onTertiaryContainer=Color(0xFFFFDDB2),
     background=Color(0xFF101D1B),onBackground=Color(0xFFDEEBE6),surface=Color(0xFF192926),onSurface=Color(0xFFDEEBE6),
-    surfaceVariant=Color(0xFF354B47),onSurfaceVariant=Color(0xFFCFDCD6),outline=Color(0xFF8BA29A)
+    surfaceVariant=Color(0xFF354B47),onSurfaceVariant=Color(0xFFCFDCD6),outline=Color(0xFF8BA29A),outlineVariant=Color(0xFF8BA29A)
 )
 
 data class EditorState(val project: Project?=null, val running: Boolean=false, val results: List<Result> = emptyList(),
@@ -99,6 +102,7 @@ data class EditorState(val project: Project?=null, val running: Boolean=false, v
 
 private val Context.plannerPreferences by preferencesDataStore("planner_preferences")
 private val letterKey = booleanPreferencesKey("letter_paper")
+private val profileKey = stringPreferencesKey("material_profiles_v1")
 private val LocalDrafts=compositionLocalOf<Map<String,String>>{emptyMap()}
 
 class PlannerModel(app: Application): AndroidViewModel(app) {
@@ -107,6 +111,67 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
     private val preferences=app.plannerPreferences
     val letterPaper=preferences.data.map { it[letterKey] ?: false }.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),false)
     fun setLetterPaper(letter:Boolean) { viewModelScope.launch { preferences.edit{it[letterKey]=letter} } }
+    internal val profiles=preferences.data.map { prefs ->
+        prefs[profileKey]?.let(MaterialProfileJson::decode) ?: emptyList()
+    }.catch { e ->
+        if(e is CancellationException) throw e
+        messageResource(R.string.ui_profile_storage_error)
+        emit(emptyList())
+    }.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyList())
+
+    internal fun saveProfile(gid:String,name:String,onComplete:()->Unit) {
+        val current=_state.value
+        val group=current.project?.groups?.firstOrNull { it.id==gid } ?: return
+        if(current.invalid.isNotEmpty() || !MaterialProfile.validName(name.trim())) {
+            messageResource(R.string.ui_correct_invalid);onComplete();return
+        }
+        val profile=MaterialProfile.fromGroup(id(),name,group)
+        viewModelScope.launch {
+            try {
+                var failure:Int?=null
+                preferences.edit { prefs ->
+                    val library=prefs[profileKey]?.let(MaterialProfileJson::decode) ?: emptyList()
+                    when {
+                        library.size>=MAX_PROFILES -> failure=R.string.ui_profile_limit
+                        library.any { it.name.equals(profile.name,ignoreCase=true) } -> failure=R.string.ui_profile_duplicate_name
+                        else -> prefs[profileKey]=MaterialProfileJson.encode(library+profile)
+                    }
+                }
+                messageResource(failure ?: R.string.ui_profile_saved)
+            } catch(e:CancellationException) { throw e }
+            catch(e:Exception) { messageResource(R.string.ui_profile_storage_error) }
+            onComplete()
+        }
+    }
+
+    internal fun deleteProfile(profileId:String,onComplete:()->Unit) {
+        viewModelScope.launch {
+            try {
+                preferences.edit { prefs ->
+                    val library=prefs[profileKey]?.let(MaterialProfileJson::decode) ?: emptyList()
+                    prefs[profileKey]=MaterialProfileJson.encode(library.filterNot { it.id==profileId })
+                }
+                messageResource(R.string.ui_profile_deleted)
+            } catch(e:CancellationException) { throw e }
+            catch(e:Exception) { messageResource(R.string.ui_profile_storage_error) }
+            onComplete()
+        }
+    }
+
+    internal fun applyProfile(gid:String,profile:MaterialProfile):Boolean {
+        val current=_state.value
+        val project=current.project ?: return false
+        if(current.invalid.isNotEmpty()) { messageResource(R.string.ui_correct_invalid);return false }
+        val existing=project.groups.firstOrNull { it.id==gid } ?: return false
+        val updated=existing.let { profile.applyTo(it,::id) }
+        val candidate=project.copy(groups=project.groups.map { if(it.id==gid) updated else it })
+        if(InputValidator.structuralError(candidate)!=null) { messageResource(R.string.ui_profile_stock_limit);return false }
+        // edit() invalidates stale calculations and saves the whole project atomically.
+        edit { candidate }
+        messageResource(R.string.ui_profile_applied)
+        return true
+    }
+
     private data class PendingProject(val project:Project,val drafts:Map<String,String>,val modified:Long)
     // Coalesce rapid edits per project; serialization and disk writes stay off the UI thread.
     private val writes=Channel<String>(Channel.UNLIMITED)
@@ -409,6 +474,9 @@ private enum class EditorSection(val title:Int) {
     var groupId by rememberSaveable { mutableStateOf(p.groups.first().id) }
     var section by rememberSaveable { mutableStateOf(EditorSection.SETUP) }
     var import by remember { mutableStateOf(false) }
+    var saveProfile by remember { mutableStateOf(false) }
+    var chooseProfile by remember { mutableStateOf(false) }
+    val profiles by vm.profiles.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf(false) }
     val paperLetter by vm.letterPaper.collectAsStateWithLifecycle()
@@ -420,23 +488,23 @@ private enum class EditorSection(val title:Int) {
     val pdf=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri -> uri?.let { vm.export(it,"pdf",exportPlan,exportSnapshot,letter) } }
     val backup=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let { vm.export(it,"backup",null,exportSnapshot) } }
     val g=p.groups.firstOrNull{it.id==groupId} ?: p.groups.first()
-    BackHandler { if(section==EditorSection.RESULTS) section=EditorSection.SETUP else vm.close() }
+    BackHandler { if(section.ordinal>0) section=EditorSection.entries[section.ordinal-1] else vm.close() }
     val newMaterial=stringResource(R.string.ui_new_material)
     val unitLabel=p.unit.label()
     val pieceCount=p.groups.sumOf { gg->gg.parts.sumOf { it.quantity } }
     val keyboardVisible=WindowInsets.ime.getBottom(LocalDensity.current)>0
-    Column(Modifier.fillMaxWidth().padding(top=4.dp,bottom=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+    if(!keyboardVisible) {
+        StepNavigation(section) { section=it }
+        HorizontalDivider()
+    }
+    key(section) { LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("editor"),contentPadding=PaddingValues(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+      item("project-header") {
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             TextButton(onClick={vm.close()}){Text(stringResource(R.string.ui_projects))}
-            TextButton(enabled=s.invalid.isEmpty(),onClick={exportSnapshot=p;backup.launch("cut-project.json")}){Text(stringResource(R.string.ui_backup))}
+            TextButton(enabled=s.invalid.isEmpty(),onClick={exportSnapshot=p;backup.launch("cut-project.json")}){Text(stringResource(R.string.ui_project_backup))}
         }
-        Text(p.name,style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            for(destination in EditorSection.entries) FilterChip(selected=section==destination,onClick={section=destination},label={Text(stringResource(destination.title))},modifier=Modifier.testTag("section-"+destination.name))
-        }
-    }
-    HorizontalDivider()
-    key(section) { LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("editor"),contentPadding=PaddingValues(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text(p.name,style=MaterialTheme.typography.titleLarge,modifier=Modifier.semantics { heading() })
+      }
       if(section==EditorSection.SETUP) item("project-settings") {
         SectionCard(stringResource(R.string.ui_project_settings)) {
             Field(vm,"name",p.name,stringResource(R.string.ui_project_name),{ it.isNotBlank() && it.codePointCount(0,it.length)<=120 }) { v->vm.edit { it.copy(name=v) } }
@@ -466,6 +534,10 @@ private enum class EditorSection(val title:Int) {
       }
       if(section==EditorSection.SETUP) item("group-settings-"+g.id) {
         key(g.id,p.unit) { SectionCard(stringResource(R.string.ui_cut_settings)) {
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick={chooseProfile=true},enabled=s.invalid.isEmpty(),modifier=Modifier.testTag("apply-profile")) { Text(stringResource(R.string.ui_material_profiles)) }
+                TextButton(onClick={saveProfile=true},enabled=s.invalid.isEmpty(),modifier=Modifier.testTag("save-profile")) { Text(stringResource(R.string.ui_save_profile)) }
+            }
             Field(vm,g.id+"label",g.label,stringResource(R.string.ui_group_name),{it.isNotBlank() && it.codePointCount(0,it.length)<=100}){v->vm.group(g.id){it.copy(label=v)}}
             Dimension(vm,g.id+"kerf",g.kerf,p.unit,stringResource(R.string.ui_blade_kerf),true){v->vm.group(g.id){it.copy(kerf=v)}}
             Dimension(vm,g.id+"start",g.startTrim,p.unit,stringResource(R.string.ui_start_trim),true){v->vm.group(g.id){it.copy(startTrim=v)}}
@@ -619,11 +691,21 @@ private enum class EditorSection(val title:Int) {
         if(s.running) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             OutlinedButton(onClick={vm.cancel();vm.messageResource(R.string.ui_status_cancelled)},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_cancel))}
+        } else if(section==EditorSection.SETUP || section==EditorSection.PARTS) {
+            val destination=EditorSection.entries[section.ordinal+1]
+            Button(onClick={section=destination},modifier=Modifier.fillMaxWidth().testTag("next")) {
+                Text(stringResource(R.string.ui_next_section,stringResource(destination.title)))
+            }
         } else Button(enabled=s.invalid.isEmpty(),modifier=Modifier.fillMaxWidth().testTag("calculate"),onClick={
             if(vm.calculate()) { selected=0;section=EditorSection.RESULTS }
         }){Text(stringResource(if(s.results.isNotEmpty()) R.string.ui_recalculate else R.string.ui_calculate))}
     }
     }
+    if(saveProfile) SaveProfileDialog(g,profiles,p.unit,onDismiss={saveProfile=false},
+        onSave={ name -> vm.saveProfile(g.id,name) { saveProfile=false } })
+    if(chooseProfile) ProfileChooserDialog(profiles,g,p.unit,onDismiss={chooseProfile=false},
+        onApply={ profile -> vm.applyProfile(g.id,profile);chooseProfile=false },
+        onDelete={profile->vm.deleteProfile(profile.id) { chooseProfile=false }})
     if(import) ImportDialog(p.unit,500-p.groups.sumOf{gg->gg.parts.sumOf{it.quantity}},onDismiss={import=false},onCommit={rows->if(p.groups.sumOf{gg->gg.parts.sumOf{it.quantity}}+rows.sumOf{it.quantity}<=500) {vm.group(g.id){it.copy(parts=it.parts+rows)};import=false} else vm.messageResource(R.string.ui_max_pieces)})
     if(preview) {
         val snapshot=exportSnapshot;val plan=exportPlan
@@ -637,6 +719,98 @@ private enum class EditorSection(val title:Int) {
     }
 }
 
+/** A one-row step control stays usable with long translations and enlarged text. */
+@Composable private fun StepNavigation(current:EditorSection,onNavigate:(EditorSection)->Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+        val title=stringResource(current.title)
+        Text(stringResource(R.string.ui_step_current,current.ordinal+1,EditorSection.entries.size,title),
+            style=MaterialTheme.typography.titleMedium,modifier=Modifier.semantics { heading();liveRegion=LiveRegionMode.Polite })
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val labelsFit=maxWidth>=560.dp && LocalDensity.current.fontScale<=1.25f
+            Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                for(step in EditorSection.entries) {
+                    val label=stringResource(R.string.ui_step_label,step.ordinal+1,stringResource(step.title))
+                    FilterChip(selected=current==step,onClick={onNavigate(step)},
+                        label={ Text(if(labelsFit) label else (step.ordinal+1).toString(),modifier=Modifier.fillMaxWidth(),textAlign=androidx.compose.ui.text.style.TextAlign.Center) },
+                        modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("section-"+step.name)
+                            .semantics { contentDescription=label })
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun ProfileDimensions(profile:MaterialProfile,unit:UnitKind) {
+    val sep=DecimalFormatSymbols.getInstance().decimalSeparator
+    val unitLabel=unit.label()
+    val mmLabel=UnitKind.MM.label()
+    fun dim(value:Long):String {
+        val display=Lengths.display(value,unit).replace('.',sep)
+        return "$display $unitLabel"+(if(display.startsWith("≈")) " (${Lengths.exactMm(value).replace('.',sep)} $mmLabel)" else "")
+    }
+    Text(profile.material,style=MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.ui_profile_dimensions,dim(profile.kerf),dim(profile.startTrim),dim(profile.endTrim),dim(profile.threshold)))
+    Text(stringResource(R.string.ui_profile_lengths,profile.purchaseLengths.joinToString(" · ") { dim(it) }
+        .ifEmpty { stringResource(R.string.ui_profile_no_lengths) }))
+}
+
+@Composable private fun SaveProfileDialog(group:Group,profiles:List<MaterialProfile>,unit:UnitKind,
+    onDismiss:()->Unit,onSave:(String)->Unit) {
+    var name by rememberSaveable { mutableStateOf(group.label) }
+    var saving by remember { mutableStateOf(false) }
+    val valid=MaterialProfile.validName(name.trim())
+    val duplicate=profiles.any { it.name.equals(name.trim(),ignoreCase=true) }
+    AlertDialog(onDismissRequest={if(!saving) onDismiss()},title={Text(stringResource(R.string.ui_save_material_profile))},text={
+        Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(value=name,onValueChange={if(it.length<=400) name=it},
+                label={Text(stringResource(R.string.ui_profile_name))},singleLine=true,
+                isError=!valid || duplicate,supportingText=if(duplicate) {{ Text(stringResource(R.string.ui_profile_duplicate_name)) }} else if(!valid) {{ Text(stringResource(R.string.ui_invalid_value)) }} else null,
+                modifier=Modifier.fillMaxWidth().testTag("profile-name"))
+            Text(stringResource(R.string.ui_profile_save_info))
+            ProfileDimensions(MaterialProfile.fromGroup("preview","Preview",group),unit)
+            if(profiles.size>=MAX_PROFILES) Text(stringResource(R.string.ui_profile_limit))
+        }
+    },confirmButton={ TextButton(enabled=valid && !duplicate && !saving && profiles.size<MAX_PROFILES,onClick={saving=true;onSave(name)},modifier=Modifier.testTag("confirm-save-profile")) { Text(stringResource(R.string.ui_save)) } },
+        dismissButton={TextButton(enabled=!saving,onClick=onDismiss) { Text(stringResource(R.string.ui_cancel)) }})
+}
+
+@Composable private fun ProfileChooserDialog(profiles:List<MaterialProfile>,group:Group,unit:UnitKind,
+    onDismiss:()->Unit,onApply:(MaterialProfile)->Unit,onDelete:(MaterialProfile)->Unit) {
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deletion by remember { mutableStateOf(false) }
+    var confirmation by remember { mutableStateOf(false) }
+    val selected=profiles.firstOrNull { it.id==selectedId }
+    if(deletion && selected!=null) {
+        AlertDialog(onDismissRequest={deletion=false},title={Text(stringResource(R.string.ui_delete_profile,selected.name))},
+            text={Text(stringResource(R.string.ui_delete_profile_info))},
+            confirmButton={TextButton(onClick={onDelete(selected)}){Text(stringResource(R.string.ui_delete))}},
+            dismissButton={TextButton(onClick={deletion=false}){Text(stringResource(R.string.ui_cancel))}})
+    } else if(confirmation && selected!=null) {
+        AlertDialog(onDismissRequest={confirmation=false},title={Text(stringResource(R.string.ui_confirm_profile,selected.name))},
+            text={Text(stringResource(R.string.ui_apply_profile_info,group.label))},
+            confirmButton={TextButton(onClick={onApply(selected)},modifier=Modifier.testTag("apply-profile-confirmed")){Text(stringResource(R.string.ui_apply_profile))}},
+            dismissButton={TextButton(onClick={confirmation=false}){Text(stringResource(R.string.ui_cancel))}})
+    } else AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.ui_material_profiles))},text={
+        Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.ui_profile_library_info))
+            if(profiles.isEmpty()) Text(stringResource(R.string.ui_no_profiles))
+            Column(Modifier.selectableGroup()) {
+                for(profile in profiles) Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
+                    .selectable(selected=selectedId==profile.id,onClick={selectedId=profile.id},role=Role.RadioButton),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    RadioButton(selected=selectedId==profile.id,onClick=null)
+                    Text(profile.name,modifier=Modifier.padding(start=8.dp))
+                }
+            }
+            if(selected!=null) {
+                HorizontalDivider()
+                ProfileDimensions(selected,unit)
+                TextButton(onClick={deletion=true}) { Text(stringResource(R.string.ui_delete_selected_profile)) }
+            }
+        }
+    },confirmButton={TextButton(enabled=selected!=null,onClick={confirmation=true},modifier=Modifier.testTag("confirm-apply-profile")) { Text(stringResource(R.string.ui_apply_profile)) }},
+        dismissButton={TextButton(onClick=onDismiss){Text(stringResource(R.string.ui_cancel))}})
+}
 
 @Composable private fun UnitKind.label()=stringResource(if(this==UnitKind.MM) R.string.ui_mm else R.string.ui_inch)
 @Composable private fun Origin.label()=stringResource(if(this==Origin.EXISTING) R.string.ui_origin_existing else R.string.ui_origin_purchase)

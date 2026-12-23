@@ -1,5 +1,37 @@
 # Verification and remaining work
 
+## 0.1.3 guided workflow, reusable profiles and accessibility checkpoint (2026-12-23)
+
+- Named profiles persist in local DataStore with exact dimensions, material and
+  standard purchase lengths. Applying requires confirmation and adds missing
+  purchase lengths only; it preserves actual inventory, limits, prices and part
+  rows. Library entries do not contain those project-specific values. Profiles
+  are device-local and excluded from individual project JSON backups.
+- The compact numbered step control shows the current section; Next leads
+  through Setup and Parts, Calculate opens Results from Stock, and Recalculate
+  is available after a successful solve. Direct step selection and Back remain
+  available. English and Ukrainian resources cover the new features.
+- The local Gradle build, both APKs, and lint succeeded. **24 JVM tests passed**
+  (including three profile tests); lint reported 0 errors and 16 warnings
+  (dependency versions, API-specific manifest attribute, plural/resource and
+  optional KTX suggestions). Instrumented tests compiled, but API 34 emulator
+  execution is still pending.
+- Dedicated Android Accessibility Test Framework tests exercise the main flow,
+  diagrams/PDF preview and profile dialogs without blanket suppressions. A
+  separate instrumentation test sets system font scale to 200%, checks actual
+  field/action reachability and visual text-layout overflow, and restores the
+  setting afterwards. Profile reuse has a cross-project activity-recreation
+  regression test. These tests must pass on an emulator before any claim of
+  runtime accessibility coverage.
+- Explicit palette text pairs checked statically have at least 6.61:1 contrast
+  for the checked primary, background and surface-variant pairs. Actual
+  TalkBack, dark/landscape, physical device and workshop-job acceptance remain
+  outstanding. No claim of WCAG conformance.
+- Debug APK uses package `com.example.linearcut.dev`, versionCode 4, versionName
+  0.1.3, verified v2 debug signature and no Internet or broad storage permission.
+  The signing certificate differs from 0.1.2. Back up useful project data
+  before replacing the old Dev installation. No production signing or billing.
+
 ## 0.1.2 design and localization checkpoint (2026-12-23)
 
 - After the preliminary physical-phone test of 0.1.1, redesigned the empty
