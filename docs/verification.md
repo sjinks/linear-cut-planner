@@ -12,7 +12,7 @@
   is available after a successful solve. Direct step selection and Back remain
   available. English and Ukrainian resources cover the new features.
 - The local Gradle build, both APKs, and lint succeeded. **24 JVM tests passed**
-  (including three profile tests); lint reported 0 errors and 16 warnings
+  (including three profile tests); latest lint reported 0 errors and 10 warnings
   (dependency versions, API-specific manifest attribute, plural/resource and
   optional KTX suggestions). Instrumented tests compiled. Initial API 34 run
   [#6](https://github.com/sjinks/linear-cut-planner/actions/runs/51445098422)
@@ -28,7 +28,12 @@
   result even when actual glyphs fit; the font test checks measured geometry and
   re-layout where needed. The profile persistence test now asserts actual field
   contents and observes the persisted applied stock separately. No ATF check is
-  suppressed. Verification is pending a repeat emulator run.
+  suppressed. Run [#8](https://github.com/sjinks/linear-cut-planner/actions/runs/51449152884)
+  passed 10 of 11 tests, including both ATF tests and the 200% system font-scale
+  flow. The profile UI comparator erroneously rejected matching visible text
+  because AnnotatedString values include style/selection metadata. The test
+  now compares the exact non-null plain editable text, preserving subsequent
+  persisted-state assertions. Final regression rerun is pending.
 - Dedicated Android Accessibility Test Framework tests exercise the main flow,
   diagrams/PDF preview and profile dialogs without blanket suppressions. A
   separate instrumentation test sets system font scale to 200%, checks actual
@@ -42,6 +47,7 @@
   outstanding. No claim of WCAG conformance.
 - Debug APK uses package `com.example.linearcut.dev`, versionCode 4, versionName
   0.1.3, verified v2 debug signature and no Internet or broad storage permission.
+  APK SHA-256: 1829fee3590b63d97b939b963b1c3c694959eb700fa2abe6ac82a307f74bea44.
   The signing certificate differs from 0.1.2. Back up useful project data
   before replacing the old Dev installation. No production signing or billing.
 

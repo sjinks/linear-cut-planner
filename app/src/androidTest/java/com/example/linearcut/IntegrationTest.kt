@@ -2,7 +2,7 @@ package com.example.linearcut
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.room.Room
 import androidx.core.view.WindowCompat
@@ -60,9 +60,12 @@ class IntegrationTest {
     private fun assertFieldValue(label: String, expected: String) {
         val field = hasText(label) and hasSetTextAction()
         compose.onNodeWithTag("editor").performScrollToNode(field)
-        compose.onNode(field).assertIsDisplayed().assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(expected))
-        )
+        val actual = compose.onNode(field).assertIsDisplayed().fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.EditableText)?.text
+        // EditableText may also carry selection/composition style annotations.
+        // Assert exact user-visible text content, and never accept absent text.
+        assertNotNull("Editable text missing: $label", actual)
+        assertEquals("Unexpected editable text: $label", expected, actual)
     }
 
     private fun editField(label: String, value: String) = compose.checkpoint("Edit field: $label") {
