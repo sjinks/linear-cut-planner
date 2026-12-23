@@ -14,8 +14,13 @@
 - The local Gradle build, both APKs, and lint succeeded. **24 JVM tests passed**
   (including three profile tests); lint reported 0 errors and 16 warnings
   (dependency versions, API-specific manifest attribute, plural/resource and
-  optional KTX suggestions). Instrumented tests compiled, but API 34 emulator
-  execution is still pending.
+  optional KTX suggestions). Instrumented tests compiled. Initial API 34 run
+  [#6](https://github.com/sjinks/linear-cut-planner/actions/runs/51445098422)
+  executed all 11 tests; nine passed and two failed (29dp touch target and
+  Sample button text overflow at 200% font scale). The repair replaces compact
+  choice chips with actual 48dp selectable surfaces and stacks important
+  actions at enlarged font scales. The unchanged checks are being rerun;
+  named test checkpoints and complete failure details aid diagnosis.
 - Dedicated Android Accessibility Test Framework tests exercise the main flow,
   diagrams/PDF preview and profile dialogs without blanket suppressions. A
   separate instrumentation test sets system font scale to 200%, checks actual

@@ -35,5 +35,13 @@ jobs:
                   print(f"{root.get('name')}: tests={root.get('tests')}, failures={root.get('failures')}, errors={root.get('errors')}")
                   for case in root.findall("testcase"):
                       for failure in case.findall("failure") + case.findall("error"):
-                          print(f"{case.get('classname')}.{case.get('name')}: {failure.get('message')}")
+                          print(f"{case.get('classname')}.{case.get('name')}:")
+                          # UTP commonly writes the diagnostic and stack trace as
+                          # the element body rather than the message attribute.
+                          message = failure.get("message")
+                          details = "".join(failure.itertext()).strip()
+                          if message:
+                              print(message)
+                          if details and details != message:
+                              print(details)
           PYTHON

@@ -12,6 +12,7 @@ import androidx.core.view.WindowCompat
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
@@ -401,9 +402,9 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
                     }
                 }
                 item {
-                    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick={vm.new(true)}){Text(stringResource(R.string.ui_sample))}
-                        OutlinedButton(onClick={restorePicker.launch(arrayOf("application/json","text/plain"))}){Text(stringResource(R.string.ui_restore))}
+                    ResponsiveActions { actionModifier ->
+                        OutlinedButton(onClick={vm.new(true)},modifier=actionModifier){Text(stringResource(R.string.ui_sample))}
+                        OutlinedButton(onClick={restorePicker.launch(arrayOf("application/json","text/plain"))},modifier=actionModifier){Text(stringResource(R.string.ui_restore))}
                     }
                 }
                 item {
@@ -415,10 +416,10 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
                 items(stored,key={it.id}) { row -> OutlinedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         Text(row.name,style=MaterialTheme.typography.titleLarge)
-                        FlowRow {
-                            Button(onClick={vm.open(row)}){Text(stringResource(R.string.ui_open))}
-                            TextButton(onClick={vm.duplicate(row)}){Text(stringResource(R.string.ui_duplicate))}
-                            TextButton(onClick={delete=row}){Text(stringResource(R.string.ui_delete))}
+                        ResponsiveActions { actionModifier ->
+                            Button(onClick={vm.open(row)},modifier=actionModifier){Text(stringResource(R.string.ui_open))}
+                            TextButton(onClick={vm.duplicate(row)},modifier=actionModifier){Text(stringResource(R.string.ui_duplicate))}
+                            TextButton(onClick={delete=row},modifier=actionModifier){Text(stringResource(R.string.ui_delete))}
                         }
                     }
                 } }
@@ -499,9 +500,9 @@ private enum class EditorSection(val title:Int) {
     }
     key(section) { LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("editor"),contentPadding=PaddingValues(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
       item("project-header") {
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick={vm.close()}){Text(stringResource(R.string.ui_projects))}
-            TextButton(enabled=s.invalid.isEmpty(),onClick={exportSnapshot=p;backup.launch("cut-project.json")}){Text(stringResource(R.string.ui_project_backup))}
+        ResponsiveActions { actionModifier ->
+            TextButton(onClick={vm.close()},modifier=actionModifier){Text(stringResource(R.string.ui_projects))}
+            TextButton(enabled=s.invalid.isEmpty(),onClick={exportSnapshot=p;backup.launch("cut-project.json")},modifier=actionModifier){Text(stringResource(R.string.ui_project_backup))}
         }
         Text(p.name,style=MaterialTheme.typography.titleLarge,modifier=Modifier.semantics { heading() })
       }
@@ -513,9 +514,9 @@ private enum class EditorSection(val title:Int) {
       if(section==EditorSection.SETUP) item("measurement-settings") {
         SectionCard(stringResource(R.string.ui_measurement_settings)) {
             Text(stringResource(R.string.ui_input_unit,p.unit.label()),style=MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected=p.unit==UnitKind.MM,enabled=s.invalid.isEmpty(),onClick={vm.edit{it.copy(unit=UnitKind.MM)}},label={Text(stringResource(R.string.ui_mm))})
-                FilterChip(selected=p.unit==UnitKind.INCH,enabled=s.invalid.isEmpty(),onClick={vm.edit{it.copy(unit=UnitKind.INCH)}},label={Text(stringResource(R.string.ui_inch))})
+            FlowRow(Modifier.selectableGroup(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                ChoiceChip(selected=p.unit==UnitKind.MM,enabled=s.invalid.isEmpty(),onClick={vm.edit{it.copy(unit=UnitKind.MM)}},label={Text(stringResource(R.string.ui_mm))})
+                ChoiceChip(selected=p.unit==UnitKind.INCH,enabled=s.invalid.isEmpty(),onClick={vm.edit{it.copy(unit=UnitKind.INCH)}},label={Text(stringResource(R.string.ui_inch))})
             }
             if(p.groups.any{gg->gg.stock.any{it.price!=null || s.invalid.containsKey(it.id+"price")}}) Text(stringResource(R.string.ui_currency_locked,p.currency.orEmpty()),style=MaterialTheme.typography.bodySmall)
             else Field(vm,"currency",p.currency ?: "",stringResource(R.string.ui_currency_code),{v -> v.isEmpty() || runCatching { java.util.Currency.getInstance(v).defaultFractionDigits>=0 }.getOrDefault(false) }){v->vm.edit{it.copy(currency=v.ifEmpty{null})}}
@@ -523,8 +524,8 @@ private enum class EditorSection(val title:Int) {
       }
       if(section!=EditorSection.RESULTS) item("material-picker") {
         SectionCard(stringResource(R.string.ui_material_groups)) {
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                for(material in p.groups) FilterChip(selected=material.id==g.id,onClick={groupId=material.id},label={Text(material.label,maxLines=2,overflow=TextOverflow.Ellipsis)})
+            FlowRow(Modifier.selectableGroup(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                for(material in p.groups) ChoiceChip(selected=material.id==g.id,onClick={groupId=material.id},label={Text(material.label)})
             }
             if(section==EditorSection.SETUP) FlowRow {
                 TextButton(enabled=p.groups.size<20,onClick={val n=Group(id(),newMaterial,0,0,0,0,emptyList(),emptyList());vm.edit{it.copy(groups=it.groups+n)};groupId=n.id}){Text(stringResource(R.string.ui_add_group))}
@@ -534,9 +535,9 @@ private enum class EditorSection(val title:Int) {
       }
       if(section==EditorSection.SETUP) item("group-settings-"+g.id) {
         key(g.id,p.unit) { SectionCard(stringResource(R.string.ui_cut_settings)) {
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick={chooseProfile=true},enabled=s.invalid.isEmpty(),modifier=Modifier.testTag("apply-profile")) { Text(stringResource(R.string.ui_material_profiles)) }
-                TextButton(onClick={saveProfile=true},enabled=s.invalid.isEmpty(),modifier=Modifier.testTag("save-profile")) { Text(stringResource(R.string.ui_save_profile)) }
+            ResponsiveActions { actionModifier ->
+                OutlinedButton(onClick={chooseProfile=true},enabled=s.invalid.isEmpty(),modifier=actionModifier.testTag("apply-profile")) { Text(stringResource(R.string.ui_material_profiles)) }
+                TextButton(onClick={saveProfile=true},enabled=s.invalid.isEmpty(),modifier=actionModifier.testTag("save-profile")) { Text(stringResource(R.string.ui_save_profile)) }
             }
             Field(vm,g.id+"label",g.label,stringResource(R.string.ui_group_name),{it.isNotBlank() && it.codePointCount(0,it.length)<=100}){v->vm.group(g.id){it.copy(label=v)}}
             Dimension(vm,g.id+"kerf",g.kerf,p.unit,stringResource(R.string.ui_blade_kerf),true){v->vm.group(g.id){it.copy(kerf=v)}}
@@ -605,9 +606,9 @@ private enum class EditorSection(val title:Int) {
       if(section==EditorSection.SETUP) item("optimization") {
         SectionCard(stringResource(R.string.ui_optimization)) {
             Text(stringResource(R.string.ui_current_objective,s.objective.label()))
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected=s.objective==Objective.PURCHASE_LENGTH,onClick={vm.objective(Objective.PURCHASE_LENGTH)},label={Text(stringResource(R.string.ui_purchase_length))})
-                FilterChip(selected=s.objective==Objective.PURCHASE_COST,enabled=p.groups.none{gg->gg.stock.any{it.origin==Origin.PURCHASE && it.price==null}},onClick={vm.objective(Objective.PURCHASE_COST)},label={Text(stringResource(R.string.ui_purchase_cost))})
+            FlowRow(Modifier.selectableGroup(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                ChoiceChip(selected=s.objective==Objective.PURCHASE_LENGTH,onClick={vm.objective(Objective.PURCHASE_LENGTH)},label={Text(stringResource(R.string.ui_purchase_length))})
+                ChoiceChip(selected=s.objective==Objective.PURCHASE_COST,enabled=p.groups.none{gg->gg.stock.any{it.origin==Origin.PURCHASE && it.price==null}},onClick={vm.objective(Objective.PURCHASE_COST)},label={Text(stringResource(R.string.ui_purchase_cost))})
             }
         }
       }
@@ -619,9 +620,9 @@ private enum class EditorSection(val title:Int) {
         if(s.results.isNotEmpty()) {
           item("result-selector") {
             SectionHeading(stringResource(R.string.ui_results))
-            if(s.results.size>1) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            if(s.results.size>1) FlowRow(Modifier.selectableGroup(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 for((i,result) in s.results.withIndex()) {
-                    FilterChip(selected=selected==i,onClick={selected=i},label={Text(stringResource(R.string.ui_mode_status,(result.plan?.mode ?: if(i==0)Mode.AVAILABLE else Mode.PURCHASE_ONLY).label(),result.outcome.label()))})
+                    ChoiceChip(selected=selected==i,onClick={selected=i},label={Text(stringResource(R.string.ui_mode_status,(result.plan?.mode ?: if(i==0)Mode.AVAILABLE else Mode.PURCHASE_ONLY).label(),result.outcome.label()))})
                 }
             }
           }
@@ -652,9 +653,9 @@ private enum class EditorSection(val title:Int) {
                 Text(stringResource(R.string.ui_gross_stock,dim(total.gross)))
                 if(total.gross>0) Text(stringResource(R.string.ui_yield,total.finished.toBigDecimal().multiply(100.toBigDecimal()).divide(total.gross.toBigDecimal(),2,java.math.RoundingMode.HALF_UP).toPlainString()))
                 Text(stringResource(R.string.ui_loss_summary,dim(total.kerf),dim(total.trim),dim(total.reusable),dim(total.scrap)))
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Button(enabled=complete,onClick={exportSnapshot=p;exportPlan=plan;letter=paperLetter;preview=true}){Text(stringResource(R.string.ui_pdf_preview))}
-                    OutlinedButton(enabled=complete,onClick={exportSnapshot=p;exportPlan=plan;csv.launch("cut-plan.csv")}){Text(stringResource(R.string.ui_csv_export))}
+                ResponsiveActions { actionModifier ->
+                    Button(enabled=complete,onClick={exportSnapshot=p;exportPlan=plan;letter=paperLetter;preview=true},modifier=actionModifier){Text(stringResource(R.string.ui_pdf_preview))}
+                    OutlinedButton(enabled=complete,onClick={exportSnapshot=p;exportPlan=plan;csv.launch("cut-plan.csv")},modifier=actionModifier){Text(stringResource(R.string.ui_csv_export))}
                 }
                 }
               }
@@ -719,6 +720,43 @@ private enum class EditorSection(val title:Int) {
     }
 }
 
+/** Large text actions use the full available width instead of competing for a row. */
+@Composable private fun ResponsiveActions(content:@Composable (Modifier)->Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if(LocalDensity.current.fontScale>=1.3f || maxWidth<260.dp) {
+            Column(verticalArrangement=Arrangement.spacedBy(4.dp)) { content(Modifier.fillMaxWidth()) }
+        } else {
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) { content(Modifier) }
+        }
+    }
+}
+
+/**
+ * A choice control with a minimum 48dp actual semantic/clickable surface.
+ * Material FilterChip's compact inner bounds can expose a shorter touch
+ * target to accessibility even when its outer layout modifier is taller.
+ */
+@Composable private fun ChoiceChip(
+    selected:Boolean,onClick:()->Unit,label:@Composable ()->Unit,
+    modifier:Modifier=Modifier,enabled:Boolean=true,role:Role=Role.RadioButton
+) {
+    val colors=MaterialTheme.colorScheme
+    val foreground=if(!enabled) colors.onSurface.copy(alpha=.38f)
+        else if(selected) colors.onSecondaryContainer else colors.onSurfaceVariant
+    Surface(
+        modifier=modifier.widthIn(min=48.dp).heightIn(min=48.dp)
+            .selectable(selected=selected,onClick=onClick,enabled=enabled,role=role),
+        shape=MaterialTheme.shapes.small,
+        color=if(selected) colors.secondaryContainer else colors.surface,
+        contentColor=foreground,
+        border=BorderStroke(1.dp,if(enabled) colors.outline else colors.outline.copy(alpha=.38f))
+    ) {
+        Box(Modifier.padding(horizontal=12.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
+            ProvideTextStyle(MaterialTheme.typography.labelLarge,content=label)
+        }
+    }
+}
+
 /** A one-row step control stays usable with long translations and enlarged text. */
 @Composable private fun StepNavigation(current:EditorSection,onNavigate:(EditorSection)->Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
@@ -730,7 +768,7 @@ private enum class EditorSection(val title:Int) {
             Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 for(step in EditorSection.entries) {
                     val label=stringResource(R.string.ui_step_label,step.ordinal+1,stringResource(step.title))
-                    FilterChip(selected=current==step,onClick={onNavigate(step)},
+                    ChoiceChip(selected=current==step,onClick={onNavigate(step)},role=Role.Tab,
                         label={ Text(if(labelsFit) label else (step.ordinal+1).toString(),modifier=Modifier.fillMaxWidth(),textAlign=androidx.compose.ui.text.style.TextAlign.Center) },
                         modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("section-"+step.name)
                             .semantics { contentDescription=label })
@@ -905,12 +943,12 @@ private data class ImportRequest(val text:String,val delimiter:Char,val header:B
             Text(stringResource(R.string.ui_delimiter),style=MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 for((value,label) in listOf(',' to R.string.ui_delimiter_comma,';' to R.string.ui_delimiter_semicolon,'\t' to R.string.ui_delimiter_tab))
-                    FilterChip(selected=delimiter==value,onClick={delimiter=value;reset()},label={Text(stringResource(label))})
+                    ChoiceChip(selected=delimiter==value,onClick={delimiter=value;reset()},label={Text(stringResource(label))})
             }
             Text(stringResource(R.string.ui_decimal_separator),style=MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 for((value,label) in listOf('.' to R.string.ui_decimal_dot,',' to R.string.ui_decimal_comma))
-                    FilterChip(selected=decimalSeparator==value,onClick={decimalSeparator=value;reset()},label={Text(stringResource(label))})
+                    ChoiceChip(selected=decimalSeparator==value,onClick={decimalSeparator=value;reset()},label={Text(stringResource(label))})
             }
             OutlinedTextField(value=text,onValueChange={if(it.length<=1024*1024){text=it;reset()}},label={Text(stringResource(R.string.ui_paste_label_length_quantity))},maxLines=6)
             LabeledCheckbox(header,{header=it;reset()},stringResource(R.string.ui_first_row_header))

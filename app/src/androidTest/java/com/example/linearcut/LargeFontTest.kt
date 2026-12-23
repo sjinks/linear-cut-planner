@@ -54,41 +54,55 @@ class LargeFontTest {
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(result) }
         assertTrue("No text layout available: $text", result.isNotEmpty())
-        assertFalse("Text layout overflow: $text", result.any { it.hasVisualOverflow })
+        val overflow = result.filter { it.hasVisualOverflow }
+        val measurements = overflow.joinToString { layout ->
+            "size=${layout.size}, constraints=${layout.layoutInput.constraints}, " +
+                "lines=${layout.lineCount}, widthOverflow=${layout.didOverflowWidth}, " +
+                "heightOverflow=${layout.didOverflowHeight}"
+        }
+        assertTrue("Text layout overflow: $text; $measurements", overflow.isEmpty())
     }
 
     @Test fun guidedWorkflowRemainsReachableAt200PercentFontScale() {
-        compose.waitUntil(5_000) {
-            compose.activity.resources.configuration.fontScale == 2.0f
+        compose.checkpoint("200% font scale: verify real system configuration") {
+            compose.waitUntil(5_000) {
+                compose.activity.resources.configuration.fontScale == 2.0f
+            }
+            assertEquals(2.0f, compose.activity.resources.configuration.fontScale, 0.01f)
         }
-        assertEquals(2.0f, compose.activity.resources.configuration.fontScale, 0.01f)
-
-        compose.onNodeWithTag("home").performScrollToNode(hasText("Sample"))
-        assertTextNotClipped("Sample")
-        compose.onNodeWithText("Sample").performClick()
-
-        compose.onNodeWithTag("section-SETUP").assertIsSelected()
-        compose.onNodeWithTag("editor").performScrollToNode(hasText("Project name"))
-        compose.onNodeWithText("Project name").assertIsDisplayed()
-        compose.onNodeWithTag("next").assertIsDisplayed().performClick()
-
-        compose.onNodeWithTag("section-PARTS").assertIsSelected()
-        compose.onNodeWithTag("editor").performScrollToNode(hasText("Finished length", substring = true))
-        compose.onAllNodesWithText("Finished length", substring = true).onFirst().assertIsDisplayed()
-        compose.onNodeWithTag("next").assertIsDisplayed().performClick()
-
-        compose.onNodeWithTag("section-STOCK").assertIsSelected()
-        compose.onNodeWithTag("editor").performScrollToNode(hasText("Stock length", substring = true))
-        compose.onAllNodesWithText("Stock length", substring = true).onFirst().assertIsDisplayed()
-        assertTextNotClipped("Calculate")
-        compose.onNodeWithTag("calculate").assertIsDisplayed().performClick()
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("Proven optimal").fetchSemanticsNodes().isNotEmpty()
+        compose.checkpoint("200% font scale: Home Sample button") {
+            compose.onNodeWithTag("home").performScrollToNode(hasText("Sample"))
+            assertTextNotClipped("Sample")
+            compose.onNodeWithText("Sample").performClick()
         }
-        compose.onNodeWithTag("section-RESULTS").assertIsSelected()
-        compose.onNodeWithTag("editor").performScrollToNode(hasText("PDF preview"))
-        assertTextNotClipped("PDF preview")
-        assertTextNotClipped("Calculation finished")
-        compose.onNodeWithTag("calculate").assertIsDisplayed()
+        compose.checkpoint("200% font scale: Setup, project name and Next") {
+            compose.onNodeWithTag("section-SETUP").assertIsSelected()
+            compose.onNodeWithTag("editor").performScrollToNode(hasText("Project name"))
+            compose.onNodeWithText("Project name").assertIsDisplayed()
+            compose.onNodeWithTag("next").assertIsDisplayed().performClick()
+        }
+        compose.checkpoint("200% font scale: Parts, finished length and Next") {
+            compose.onNodeWithTag("section-PARTS").assertIsSelected()
+            compose.onNodeWithTag("editor").performScrollToNode(hasText("Finished length", substring = true))
+            compose.onAllNodesWithText("Finished length", substring = true).onFirst().assertIsDisplayed()
+            compose.onNodeWithTag("next").assertIsDisplayed().performClick()
+        }
+        compose.checkpoint("200% font scale: Stock, stock length and Calculate") {
+            compose.onNodeWithTag("section-STOCK").assertIsSelected()
+            compose.onNodeWithTag("editor").performScrollToNode(hasText("Stock length", substring = true))
+            compose.onAllNodesWithText("Stock length", substring = true).onFirst().assertIsDisplayed()
+            assertTextNotClipped("Calculate")
+            compose.onNodeWithTag("calculate").assertIsDisplayed().performClick()
+        }
+        compose.checkpoint("200% font scale: Results, PDF preview and status") {
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("Proven optimal").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("section-RESULTS").assertIsSelected()
+            compose.onNodeWithTag("editor").performScrollToNode(hasText("PDF preview"))
+            assertTextNotClipped("PDF preview")
+            assertTextNotClipped("Calculation finished")
+            compose.onNodeWithTag("calculate").assertIsDisplayed()
+        }
     }
 }
