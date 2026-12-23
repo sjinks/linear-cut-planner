@@ -18,7 +18,8 @@ jobs:
           test -c /dev/kvm
           sudo chown "$USER" /dev/kvm
       - name: Install SDK
-        run: "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'emulator' 'platform-tools' 'system-images;android-34;default;x86_64'
+        run: |
+          "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'emulator' 'platform-tools' 'system-images;android-34;default;x86_64'
       - name: Run managed emulator tests
         run: ./gradlew --no-daemon :app:pixel2api34DebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
       - name: Summarize instrumented tests
