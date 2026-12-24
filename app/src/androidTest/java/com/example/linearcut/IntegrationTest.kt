@@ -49,11 +49,29 @@ class IntegrationTest {
         compose.onNodeWithText("Workshop report preview").assertIsDisplayed()
     }
 
+    @Test fun homeSecondaryActionsAlignWithFullWidthProfilesButton() {
+        compose.onNodeWithTag("home").performScrollToNode(hasTestTag("global-profiles"))
+        val sample=compose.onNodeWithTag("home-sample").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val restore=compose.onNodeWithTag("home-restore").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val profiles=compose.onNodeWithTag("global-profiles").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(sample.width,restore.width,1f)
+        assertEquals(sample.left,profiles.left,1f)
+        assertEquals(restore.right,profiles.right,1f)
+        assertEquals(sample.top,restore.top,1f)
+        assertTrue(sample.right<restore.left)
+    }
+
     @Test fun emptyProjectHasVisibleValidationFeedback() {
         compose.onNodeWithText("New project").performClick()
+        val blankGroup=hasText("New material") and isSelected()
+        compose.onNodeWithTag("editor").performScrollToNode(blankGroup)
+        compose.onNode(blankGroup).assertIsDisplayed()
         compose.onNodeWithTag("section-STOCK").performClick()
         compose.onNodeWithTag("calculate").assertIsDisplayed().performClick()
         compose.onNodeWithText("Dismiss").assertIsDisplayed()
+        val message=compose.onNodeWithTag("message-text",useUnmergedTree=true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val dismiss=compose.onNodeWithTag("message-action",useUnmergedTree=true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(message.left,dismiss.left,1f)
         compose.onNodeWithText("Proven optimal").assertDoesNotExist()
     }
 

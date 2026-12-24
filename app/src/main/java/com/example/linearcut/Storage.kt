@@ -79,7 +79,7 @@ internal object ProjectJson {
 }
 
 internal fun newProject(sample: Boolean): Project {
-    val material = Group(id(), "Steel profile",3*MM,0,0,300*MM,
+    val material = Group(id(), if(sample) "Steel profile" else "New material",3*MM,0,0,300*MM,
         if(sample) listOf(PartRow(id(),"A",2400*MM,1),PartRow(id(),"B",1800*MM,1),PartRow(id(),"C",1500*MM,1)) else emptyList(),
         if(sample) listOf(StockRow(id(),"6 m bar",6000*MM,Origin.PURCHASE,null,1200)) else emptyList())
     return Project(id(),if(sample) "Sample cutting job" else "Untitled project",UnitKind.MM,"USD",0,listOf(material))

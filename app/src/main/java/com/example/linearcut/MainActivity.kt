@@ -254,7 +254,7 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
         val context=getApplication<Application>()
         val base=newProject(sample)
         val p=base.copy(name=context.getString(if(sample) R.string.ui_sample_project_name else R.string.ui_untitled_project),
-            groups=base.groups.map { g -> g.copy(label=context.getString(R.string.ui_default_material),
+            groups=base.groups.map { g -> g.copy(label=context.getString(if(sample) R.string.ui_default_material else R.string.ui_new_material),
                 stock=g.stock.map { it.copy(label=context.getString(R.string.ui_sample_bar)) }) })
         _state.value=EditorState(project=p);save(p)
     }
@@ -387,6 +387,11 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
     }
 }
 
+private val PageInset = 16.dp
+private val CardInset = 16.dp
+private val SectionGap = 12.dp
+private val ActionGap = 8.dp
+
 @Composable private fun Planner(vm:PlannerModel) {
     val s by vm.state.collectAsStateWithLifecycle()
     val stored by vm.projects.collectAsStateWithLifecycle()
@@ -395,12 +400,12 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
     var showProfiles by rememberSaveable { mutableStateOf(false) }
     val profiles by vm.profiles.collectAsStateWithLifecycle()
     val restorePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri->vm.restore(uri){p->restore=p} } }
-    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal=16.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal=PageInset)) {
         val project=s.project
         if(project==null && showProfiles) {
             ProfileLibrary(vm,profiles,s.message,onBack={showProfiles=false;vm.message(null)})
         } else if(project==null) {
-            LazyColumn(Modifier.weight(1f).clipToBounds().testTag("home"),contentPadding=PaddingValues(vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            LazyColumn(Modifier.weight(1f).clipToBounds().testTag("home"),contentPadding=PaddingValues(vertical=PageInset),verticalArrangement=Arrangement.spacedBy(SectionGap)) {
                 item {
                     Text(stringResource(R.string.ui_linear_cut_planner),style=MaterialTheme.typography.headlineMedium)
                     Text(stringResource(R.string.ui_home_subtitle),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -408,7 +413,7 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
                 s.message?.let { message -> item { MessagePanel(message){vm.message(null)} } }
                 item {
                     Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer,contentColor=MaterialTheme.colorScheme.onPrimaryContainer)) {
-                        Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(CardInset),verticalArrangement=Arrangement.spacedBy(SectionGap)) {
                             Text(stringResource(R.string.ui_home_hero),style=MaterialTheme.typography.headlineSmall)
                             val colors=MaterialTheme.colorScheme
                             Canvas(Modifier.fillMaxWidth().height(24.dp)) {
@@ -427,9 +432,9 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
                     }
                 }
                 item {
-                    ResponsiveActions { actionModifier ->
-                        OutlinedButton(onClick={vm.new(true)},modifier=actionModifier){Text(stringResource(R.string.ui_sample))}
-                        OutlinedButton(onClick={restorePicker.launch(arrayOf("application/json","text/plain"))},modifier=actionModifier){Text(stringResource(R.string.ui_restore))}
+                    ResponsiveActions(equalWidth=true) { actionModifier ->
+                        OutlinedButton(onClick={vm.new(true)},modifier=actionModifier.testTag("home-sample")){Text(stringResource(R.string.ui_sample))}
+                        OutlinedButton(onClick={restorePicker.launch(arrayOf("application/json","text/plain"))},modifier=actionModifier.testTag("home-restore")){Text(stringResource(R.string.ui_restore))}
                     }
                 }
                 item {
@@ -444,7 +449,7 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
                     }
                 }
                 items(stored,key={it.id}) { row -> OutlinedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.padding(CardInset),verticalArrangement=Arrangement.spacedBy(ActionGap)) {
                         Text(row.name,style=MaterialTheme.typography.titleLarge)
                         ResponsiveActions { actionModifier ->
                             Button(onClick={vm.open(row)},modifier=actionModifier){Text(stringResource(R.string.ui_open))}
@@ -469,7 +474,7 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
 
 @Composable private fun SectionCard(title:String,content:@Composable ColumnScope.()->Unit) {
     OutlinedCard(Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(CardInset),verticalArrangement=Arrangement.spacedBy(SectionGap)) {
             SectionHeading(title)
             content()
         }
@@ -490,9 +495,10 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
 
 @Composable private fun MessagePanel(message:String,dismiss:()->Unit) {
     Surface(color=MaterialTheme.colorScheme.secondaryContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal=12.dp,vertical=4.dp)) {
-            Text(message,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
-            TextButton(onClick=dismiss) { Text(stringResource(R.string.ui_dismiss)) }
+        Column(Modifier.padding(horizontal=CardInset,vertical=ActionGap)) {
+            Text(message,style=MaterialTheme.typography.bodyMedium,
+                modifier=Modifier.testTag("message-text").semantics { liveRegion=LiveRegionMode.Polite })
+            StartTextAction(stringResource(R.string.ui_dismiss),dismiss,Modifier.testTag("message-action"))
         }
     }
 }
@@ -532,7 +538,7 @@ private enum class EditorSection(val title:Int) {
     // Clip the scroll viewport itself, not just its items: off-screen
     // controls must never occlude the fixed navigation or action footer.
     key(section) { Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-      LazyColumn(Modifier.fillMaxSize().clipToBounds().testTag("editor"),contentPadding=PaddingValues(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+      LazyColumn(Modifier.fillMaxSize().clipToBounds().testTag("editor"),contentPadding=PaddingValues(vertical=SectionGap),verticalArrangement=Arrangement.spacedBy(SectionGap)) {
       item("project-header") {
         ResponsiveActions { actionModifier ->
             TextButton(onClick={vm.close()},modifier=actionModifier){Text(stringResource(R.string.ui_projects))}
@@ -611,7 +617,7 @@ private enum class EditorSection(val title:Int) {
             }
       }
       itemsIndexed(g.parts,key={_,r->"part-"+r.id}) { index,r -> key(g.id,p.unit) {
-                OutlinedCard(Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedCard(Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(CardInset),verticalArrangement=Arrangement.spacedBy(ActionGap)) {
                     Text(stringResource(R.string.ui_part_row,index+1),style=MaterialTheme.typography.titleMedium)
                     Field(vm,r.id+"label",r.label,stringResource(R.string.ui_part_label),{it.codePointCount(0,it.length)<=100}){v->vm.group(g.id){gg->gg.copy(parts=gg.parts.map{if(it.id==r.id)it.copy(label=v)else it})}}
                     Dimension(vm,r.id+"length",r.length,p.unit,stringResource(R.string.ui_finished_length),false){v->vm.group(g.id){gg->gg.copy(parts=gg.parts.map{if(it.id==r.id)it.copy(length=v)else it})}}
@@ -639,7 +645,7 @@ private enum class EditorSection(val title:Int) {
             }
         }
       items(g.stock,key={r->"stock-"+r.id}) { r -> key(g.id,p.unit) {
-                OutlinedCard(Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedCard(Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(CardInset),verticalArrangement=Arrangement.spacedBy(ActionGap)) {
                     Text(r.origin.label())
                     Field(vm,r.id+"label",r.label,stringResource(R.string.ui_stock_label),{it.codePointCount(0,it.length)<=100}){v->vm.group(g.id){gg->gg.copy(stock=gg.stock.map{if(it.id==r.id)it.copy(label=v)else it})}}
                     Dimension(vm,r.id+"length",r.length,p.unit,stringResource(R.string.ui_stock_length),false){v->vm.group(g.id){gg->gg.copy(stock=gg.stock.map{if(it.id==r.id)it.copy(length=v)else it})}}
@@ -776,13 +782,25 @@ private enum class EditorSection(val title:Int) {
 }
 
 /** Large text actions use the full available width instead of competing for a row. */
-@Composable private fun ResponsiveActions(content:@Composable (Modifier)->Unit) {
+@Composable private fun ResponsiveActions(equalWidth:Boolean=false,content:@Composable (Modifier)->Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if(LocalDensity.current.fontScale>=1.3f || maxWidth<260.dp) {
-            Column(verticalArrangement=Arrangement.spacedBy(4.dp)) { content(Modifier.fillMaxWidth()) }
+            Column(verticalArrangement=Arrangement.spacedBy(ActionGap)) { content(Modifier.fillMaxWidth()) }
+        } else if(equalWidth) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(ActionGap),verticalAlignment=Alignment.CenterVertically) {
+                content(Modifier.weight(1f))
+            }
         } else {
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) { content(Modifier) }
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(ActionGap),verticalArrangement=Arrangement.spacedBy(4.dp)) { content(Modifier) }
         }
+    }
+}
+
+/** Keep the visible label aligned with adjacent text, without reducing its tap target. */
+@Composable private fun StartTextAction(label:String,onClick:()->Unit,labelModifier:Modifier=Modifier) {
+    TextButton(onClick=onClick,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
+        contentPadding=PaddingValues(horizontal=0.dp,vertical=8.dp)) {
+        Text(label,modifier=Modifier.fillMaxWidth().then(labelModifier))
     }
 }
 
@@ -854,16 +872,18 @@ private enum class EditorSection(val title:Int) {
     val editing=profiles.firstOrNull { it.id==editingId }
     val deletion=profiles.firstOrNull { it.id==deletionId }
     BackHandler(onBack=onBack)
-    LazyColumn(Modifier.weight(1f).clipToBounds().testTag("profile-library"),contentPadding=PaddingValues(vertical=16.dp),
-        verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.weight(1f).clipToBounds().testTag("profile-library"),contentPadding=PaddingValues(vertical=PageInset),
+        verticalArrangement=Arrangement.spacedBy(SectionGap)) {
         item {
-            TextButton(onClick=onBack) { Text(stringResource(R.string.ui_projects)) }
-            SectionHeading(stringResource(R.string.ui_material_profiles),stringResource(R.string.ui_profile_library_info))
-            Button(enabled=profiles.size<MAX_PROFILES,onClick={creating=true},modifier=Modifier.fillMaxWidth().testTag("create-profile")) {
-                Text(stringResource(R.string.ui_new_profile))
+            Column(verticalArrangement=Arrangement.spacedBy(SectionGap)) {
+                StartTextAction(stringResource(R.string.ui_projects),onBack)
+                SectionHeading(stringResource(R.string.ui_material_profiles),stringResource(R.string.ui_profile_library_info))
+                Button(enabled=profiles.size<MAX_PROFILES,onClick={creating=true},modifier=Modifier.fillMaxWidth().testTag("create-profile")) {
+                    Text(stringResource(R.string.ui_new_profile))
+                }
+                if(profiles.isEmpty()) Text(stringResource(R.string.ui_profile_library_empty))
+                if(profiles.size>=MAX_PROFILES) Text(stringResource(R.string.ui_profile_limit))
             }
-            if(profiles.isEmpty()) Text(stringResource(R.string.ui_profile_library_empty))
-            if(profiles.size>=MAX_PROFILES) Text(stringResource(R.string.ui_profile_limit))
         }
         message?.let { item { MessagePanel(it) { vm.message(null) } } }
         items(profiles.asReversed(),key={it.id}) { profile ->
