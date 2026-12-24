@@ -31,6 +31,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.text.KeyboardOptions
@@ -533,7 +535,6 @@ private enum class EditorSection(val title:Int) {
     val keyboardVisible=WindowInsets.ime.getBottom(LocalDensity.current)>0
     if(!keyboardVisible) {
         StepNavigation(section) { section=it }
-        HorizontalDivider()
     }
     // Clip the scroll viewport itself, not just its items: off-screen
     // controls must never occlude the fixed navigation or action footer.
@@ -830,23 +831,38 @@ private enum class EditorSection(val title:Int) {
     }
 }
 
-/** A one-row step control stays usable with long translations and enlarged text. */
+/** Named tabs retain direct section access alongside the guided footer. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun StepNavigation(current:EditorSection,onNavigate:(EditorSection)->Unit) {
-    Column(Modifier.zIndex(1f).fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-        val title=stringResource(current.title)
-        Text(stringResource(R.string.ui_step_current,current.ordinal+1,EditorSection.entries.size,title),
-            style=MaterialTheme.typography.titleMedium,modifier=Modifier.semantics { heading();liveRegion=LiveRegionMode.Polite })
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val labelsFit=maxWidth>=560.dp && LocalDensity.current.fontScale<=1.25f
-            Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                for(step in EditorSection.entries) {
-                    val label=stringResource(R.string.ui_step_label,step.ordinal+1,stringResource(step.title))
-                    ChoiceChip(selected=current==step,onClick={onNavigate(step)},role=Role.Tab,
-                        label={ Text(if(labelsFit) label else (step.ordinal+1).toString(),modifier=Modifier.fillMaxWidth(),textAlign=androidx.compose.ui.text.style.TextAlign.Center) },
-                        modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("section-"+step.name)
-                            .semantics { contentDescription=label })
-                }
+    val labels=listOf(stringResource(R.string.ui_nav_setup),stringResource(R.string.ui_parts),
+        stringResource(R.string.ui_stock),stringResource(R.string.ui_nav_plan))
+    val style=MaterialTheme.typography.labelLarge
+    val measurer=rememberTextMeasurer()
+    val density=LocalDensity.current
+    val minWidth=with(density) {
+        labels.maxOf { label ->
+            measurer.measure(AnnotatedString(label),style=style,softWrap=false,maxLines=1).size.width.toDp()
+        } + 12.dp
+    }.coerceAtLeast(48.dp)
+    val tabs: @Composable ()->Unit = {
+        EditorSection.entries.forEachIndexed { index,step ->
+            Tab(selected=current==step,onClick={onNavigate(step)},
+                modifier=Modifier.heightIn(min=48.dp).testTag("section-"+step.name),
+                selectedContentColor=MaterialTheme.colorScheme.primary,
+                unselectedContentColor=MaterialTheme.colorScheme.onSurfaceVariant) {
+                Text(labels[index],style=style,modifier=Modifier.padding(horizontal=6.dp,vertical=8.dp))
             }
+        }
+    }
+    BoxWithConstraints(Modifier.zIndex(1f).fillMaxWidth().testTag("section-navigation")) {
+        if(minWidth*labels.size<=maxWidth) {
+            TabRow(selectedTabIndex=current.ordinal,containerColor=MaterialTheme.colorScheme.background,
+                contentColor=MaterialTheme.colorScheme.primary,tabs=tabs)
+        } else {
+            // Material scrollable tabs reveal the selected destination, including
+            // when Next or Calculate moves to it at large system font sizes.
+            ScrollableTabRow(selectedTabIndex=current.ordinal,edgePadding=0.dp,
+                containerColor=MaterialTheme.colorScheme.background,contentColor=MaterialTheme.colorScheme.primary,tabs=tabs)
         }
     }
 }

@@ -26,6 +26,13 @@ class IntegrationTest {
         compose.onNodeWithText("Sample").performClick()
         compose.onNodeWithTag("section-SETUP").assertIsSelected()
         compose.onNodeWithText("Project details").assertIsDisplayed()
+        val labels = listOf("SETUP" to "Setup", "PARTS" to "Parts", "STOCK" to "Stock", "RESULTS" to "Plan")
+        val bounds = labels.map { (section, label) ->
+            compose.onNodeWithTag("section-$section").assertIsDisplayed()
+                .assert(hasText(label)).assertHasClickAction().fetchSemanticsNode().boundsInRoot
+        }
+        assertTrue(bounds.zipWithNext().all { (left, right) -> left.right <= right.left + 1f })
+        assertTrue(bounds.all { kotlin.math.abs(it.top - bounds.first().top) <= 1f })
         compose.onNodeWithTag("calculate").assertDoesNotExist()
         compose.onNodeWithTag("next").assertIsDisplayed().performClick()
         compose.onNodeWithTag("section-PARTS").assertIsSelected()
@@ -89,7 +96,18 @@ class IntegrationTest {
     private fun editField(label: String, value: String) = compose.checkpoint("Edit field: $label") {
         val field = hasText(label) and hasSetTextAction()
         compose.onNodeWithTag("editor").performScrollToNode(field)
-        compose.onNode(field).assertIsDisplayed().performTextReplacement(value)
+        // Opening the IME changes the editor viewport. Focus the actual
+        // field first, then send replacement text after Compose settles.
+        compose.onNode(field).assertIsDisplayed().performClick()
+        compose.onNode(field).assertIsFocused()
+        compose.waitForIdle()
+        compose.onNode(field).performTextReplacement(value)
+        // Never hide the IME before the edit has been observed. This also
+        // distinguishes failed text entry from a value lost on navigation.
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(field).fetchSemanticsNodes().singleOrNull()
+                ?.config?.getOrNull(SemanticsProperties.EditableText)?.text == value
+        }
         val activity = compose.activity
         compose.runOnUiThread {
             WindowCompat.getInsetsController(activity.window, activity.window.decorView)
@@ -259,6 +277,10 @@ class IntegrationTest {
         config.setLocale(java.util.Locale.forLanguageTag("uk"))
         val localized=context.createConfigurationContext(config)
         assertEquals("Розрахувати",localized.getString(R.string.ui_calculate))
+        assertEquals("Параметри",localized.getString(R.string.ui_nav_setup))
+        assertEquals("Деталі",localized.getString(R.string.ui_parts))
+        assertEquals("Заготовки",localized.getString(R.string.ui_stock))
+        assertEquals("План",localized.getString(R.string.ui_nav_plan))
         assertEquals("2 деталі",localized.resources.getQuantityString(R.plurals.ui_count_pieces,2,2))
         assertEquals("5 деталей",localized.resources.getQuantityString(R.plurals.ui_count_pieces,5,5))
         val p=newProject(true)

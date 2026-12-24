@@ -50,9 +50,11 @@ class LargeFontTest {
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fontScaleRule).around(compose)
 
-    private fun assertTextNotClipped(text: String) {
+    private fun assertTextNotClipped(text: String, ancestorTag: String? = null) {
         val results = mutableListOf<TextLayoutResult>()
-        val node = compose.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
+        val matcher = if (ancestorTag == null) hasText(text)
+            else hasText(text) and hasAnyAncestor(hasTestTag(ancestorTag))
+        val node = compose.onNode(matcher, useUnmergedTree = true).assertIsDisplayed()
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         assertTrue("No text layout available: $text", results.isNotEmpty())
         val visible = node.fetchSemanticsNode().boundsInRoot
@@ -117,18 +119,21 @@ class LargeFontTest {
         }
         compose.checkpoint("200% font scale: Setup, project name and Next") {
             compose.onNodeWithTag("section-SETUP").assertIsSelected()
+            assertTextNotClipped("Setup", "section-SETUP")
             compose.onNodeWithTag("editor").performScrollToNode(hasText("Project name"))
             compose.onNodeWithText("Project name").assertIsDisplayed()
             compose.onNodeWithTag("next").assertIsDisplayed().performClick()
         }
         compose.checkpoint("200% font scale: Parts, finished length and Next") {
             compose.onNodeWithTag("section-PARTS").assertIsSelected()
+            assertTextNotClipped("Parts", "section-PARTS")
             compose.onNodeWithTag("editor").performScrollToNode(hasText("Finished length", substring = true))
             compose.onAllNodesWithText("Finished length", substring = true).onFirst().assertIsDisplayed()
             compose.onNodeWithTag("next").assertIsDisplayed().performClick()
         }
         compose.checkpoint("200% font scale: Stock, stock length and Calculate") {
             compose.onNodeWithTag("section-STOCK").assertIsSelected()
+            assertTextNotClipped("Stock", "section-STOCK")
             compose.onNodeWithTag("editor").performScrollToNode(hasText("Stock length", substring = true))
             compose.onAllNodesWithText("Stock length", substring = true).onFirst().assertIsDisplayed()
             assertTextNotClipped("Calculate")
@@ -139,6 +144,7 @@ class LargeFontTest {
                 compose.onAllNodesWithText("Proven optimal").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("section-RESULTS").assertIsSelected()
+            assertTextNotClipped("Plan", "section-RESULTS")
             compose.onNodeWithTag("editor").performScrollToNode(hasText("PDF preview"))
             assertTextNotClipped("PDF preview")
             assertTextNotClipped("Calculation finished")
