@@ -35,12 +35,24 @@ internal data class MaterialProfile(
             threshold=threshold, stock=group.stock+additional)
     }
 
+    /** A new project group contains a copy of the template, never an inventory. */
+    fun newGroup(newId: () -> String): Group =
+        applyTo(Group(newId(), material, 0, 0, 0, 0, emptyList(), emptyList()),newId)
+
     companion object {
         fun validName(name:String):Boolean = name.isNotBlank() && name.codePointCount(0,name.length)<=100
         fun fromGroup(id:String, name:String, group:Group):MaterialProfile =
             MaterialProfile(id,name.trim(),group.label,group.kerf,group.startTrim,group.endTrim,group.threshold,
                 group.stock.filter { it.origin==Origin.PURCHASE }.map { it.length }.distinct()).also { require(it.valid()) }
     }
+}
+
+/** The library editor uses exact millimetres, including sub-micron values from inch projects. */
+internal fun parseProfileMm(raw:String):Long {
+    val text=raw.trim()
+    require(Regex("""\d+(?:[.,]\d{1,6})?""").matches(text))
+    return text.replace(',','.').toBigDecimal().multiply(MM.toBigDecimal())
+        .longValueExact().also { require(it in 0L..MAX_LENGTH) }
 }
 
 internal const val MAX_PROFILES=100

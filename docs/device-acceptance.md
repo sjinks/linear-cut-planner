@@ -126,3 +126,20 @@ GitHub documents Android acceleration on hosted Linux runners:
 https://docs.github.com/en/actions/reference/runners/github-hosted-runners
 Managed device configuration:
 https://developer.android.com/studio/test/managed-devices
+
+
+## Global material-profile workflow (0.1.4)
+
+- Open Material profiles before opening a project. Create a profile with
+  material Birch, kerf 3.175 mm and purchase length 3048 mm. Return to Projects
+  and create/open a project; Setup offers the saved template under Material
+  groups. Tap Add from the template: one selected populated group is added,
+  and all existing groups stay unchanged.
+- Check the copied settings in an inch project (0.125 inch and 120 inch);
+  save another group as a profile, then confirm it is visible in the global
+  library. Edit or delete a profile globally: existing groups must not change.
+- At 20 groups or 200 stock rows, adding a profile must not partially mutate
+  the project. Cancel a chooser or profile editor and confirm no changes.
+- Repeat with Ukrainian, 200% font size and TalkBack, and verify an in-place
+  signed update preserves the profile library. A side-by-side preview is not
+  an in-place update or data migration.

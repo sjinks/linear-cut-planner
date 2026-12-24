@@ -128,16 +128,22 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
         if(current.invalid.isNotEmpty() || !MaterialProfile.validName(name.trim())) {
             messageResource(R.string.ui_correct_invalid);onComplete();return
         }
-        val profile=MaterialProfile.fromGroup(id(),name,group)
+        storeProfile(MaterialProfile.fromGroup(id(),name,group),false,onComplete)
+    }
+
+    internal fun storeProfile(profile:MaterialProfile,replaceExisting:Boolean,onComplete:()->Unit) {
+        if(!profile.valid()) { messageResource(R.string.ui_correct_invalid);onComplete();return }
         viewModelScope.launch {
             try {
                 var failure:Int?=null
                 preferences.edit { prefs ->
                     val library=prefs[profileKey]?.let(MaterialProfileJson::decode) ?: emptyList()
                     when {
-                        library.size>=MAX_PROFILES -> failure=R.string.ui_profile_limit
-                        library.any { it.name.equals(profile.name,ignoreCase=true) } -> failure=R.string.ui_profile_duplicate_name
-                        else -> prefs[profileKey]=MaterialProfileJson.encode(library+profile)
+                        replaceExisting && library.none { it.id==profile.id } -> failure=R.string.ui_profile_storage_error
+                        !replaceExisting && library.size>=MAX_PROFILES -> failure=R.string.ui_profile_limit
+                        library.any { it.id!=profile.id && it.name.equals(profile.name,ignoreCase=true) } -> failure=R.string.ui_profile_duplicate_name
+                        else -> prefs[profileKey]=MaterialProfileJson.encode(
+                            if(replaceExisting) library.map { if(it.id==profile.id) profile else it } else library+profile)
                     }
                 }
                 messageResource(failure ?: R.string.ui_profile_saved)
@@ -173,6 +179,19 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
         edit { candidate }
         messageResource(R.string.ui_profile_applied)
         return true
+    }
+
+    internal fun addGroupFromProfile(profile:MaterialProfile):String? {
+        val current=_state.value
+        val project=current.project ?: return null
+        if(current.invalid.isNotEmpty()) { messageResource(R.string.ui_correct_invalid);return null }
+        if(project.groups.size>=20) { messageResource(R.string.ui_group_limit);return null }
+        val group=profile.newGroup(::id)
+        val candidate=project.copy(groups=project.groups+group)
+        if(InputValidator.structuralError(candidate)!=null) { messageResource(R.string.ui_profile_stock_limit);return null }
+        edit { candidate }
+        messageResource(R.string.ui_profile_group_created)
+        return group.id
     }
 
     private data class PendingProject(val project:Project,val drafts:Map<String,String>,val modified:Long)
@@ -373,10 +392,14 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
     val stored by vm.projects.collectAsStateWithLifecycle()
     var restore by remember { mutableStateOf<Project?>(null) }
     var delete by remember { mutableStateOf<StoredProject?>(null) }
+    var showProfiles by rememberSaveable { mutableStateOf(false) }
+    val profiles by vm.profiles.collectAsStateWithLifecycle()
     val restorePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri->vm.restore(uri){p->restore=p} } }
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal=16.dp)) {
         val project=s.project
-        if(project==null) {
+        if(project==null && showProfiles) {
+            ProfileLibrary(vm,profiles,s.message,onBack={showProfiles=false;vm.message(null)})
+        } else if(project==null) {
             LazyColumn(Modifier.weight(1f).clipToBounds().testTag("home"),contentPadding=PaddingValues(vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 item {
                     Text(stringResource(R.string.ui_linear_cut_planner),style=MaterialTheme.typography.headlineMedium)
@@ -407,6 +430,11 @@ class PlannerModel(app: Application): AndroidViewModel(app) {
                     ResponsiveActions { actionModifier ->
                         OutlinedButton(onClick={vm.new(true)},modifier=actionModifier){Text(stringResource(R.string.ui_sample))}
                         OutlinedButton(onClick={restorePicker.launch(arrayOf("application/json","text/plain"))},modifier=actionModifier){Text(stringResource(R.string.ui_restore))}
+                    }
+                }
+                item {
+                    OutlinedButton(onClick={showProfiles=true},modifier=Modifier.fillMaxWidth().testTag("global-profiles")) {
+                        Text(stringResource(R.string.ui_material_profiles))
                     }
                 }
                 item {
@@ -479,6 +507,7 @@ private enum class EditorSection(val title:Int) {
     var import by remember { mutableStateOf(false) }
     var saveProfile by remember { mutableStateOf(false) }
     var chooseProfile by remember { mutableStateOf(false) }
+    var chooseNewGroupProfile by remember { mutableStateOf(false) }
     val profiles by vm.profiles.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf(false) }
@@ -532,16 +561,34 @@ private enum class EditorSection(val title:Int) {
             FlowRow(Modifier.selectableGroup(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 for(material in p.groups) ChoiceChip(selected=material.id==g.id,onClick={groupId=material.id},label={Text(material.label)})
             }
-            if(section==EditorSection.SETUP) FlowRow {
-                TextButton(enabled=p.groups.size<20,onClick={val n=Group(id(),newMaterial,0,0,0,0,emptyList(),emptyList());vm.edit{it.copy(groups=it.groups+n)};groupId=n.id}){Text(stringResource(R.string.ui_add_group))}
-                TextButton(enabled=p.groups.size>1,onClick={vm.edit{it.copy(groups=it.groups.filterNot{gg->gg.id==g.id})};groupId=p.groups.first{it.id!=g.id}.id}){Text(stringResource(R.string.ui_remove_group))}
+            if(section==EditorSection.SETUP) {
+                ResponsiveActions { actionModifier ->
+                    TextButton(enabled=p.groups.size<20,onClick={val n=Group(id(),newMaterial,0,0,0,0,emptyList(),emptyList());vm.edit{it.copy(groups=it.groups+n)};groupId=n.id},modifier=actionModifier){Text(stringResource(R.string.ui_add_group))}
+                    TextButton(enabled=p.groups.size>1,onClick={vm.edit{it.copy(groups=it.groups.filterNot{gg->gg.id==g.id})};groupId=p.groups.first{it.id!=g.id}.id},modifier=actionModifier){Text(stringResource(R.string.ui_remove_group))}
+                }
+                HorizontalDivider()
+                Text(stringResource(R.string.ui_saved_profiles),style=MaterialTheme.typography.titleSmall,modifier=Modifier.semantics { heading() })
+                if(profiles.isEmpty()) Text(stringResource(R.string.ui_no_profiles),style=MaterialTheme.typography.bodySmall)
+                else {
+                    Text(stringResource(R.string.ui_add_group_profile_hint),style=MaterialTheme.typography.bodySmall)
+                    // Recent templates are directly accessible; all others remain in the chooser.
+                    for(profile in profiles.asReversed().take(2)) {
+                        OutlinedButton(enabled=p.groups.size<20 && s.invalid.isEmpty(),onClick={
+                            vm.addGroupFromProfile(profile)?.let { groupId=it }
+                        },modifier=Modifier.fillMaxWidth().testTag("new-group-profile-"+profile.id)) {
+                            Text(stringResource(R.string.ui_add_named_profile,profile.name))
+                        }
+                    }
+                    if(profiles.size>2) TextButton(enabled=p.groups.size<20 && s.invalid.isEmpty(),onClick={chooseNewGroupProfile=true},
+                        modifier=Modifier.testTag("more-group-profiles")) { Text(stringResource(R.string.ui_all_profiles)) }
+                }
             }
         }
       }
       if(section==EditorSection.SETUP) item("group-settings-"+g.id) {
         key(g.id,p.unit) { SectionCard(stringResource(R.string.ui_cut_settings)) {
             ResponsiveActions { actionModifier ->
-                OutlinedButton(onClick={chooseProfile=true},enabled=s.invalid.isEmpty(),modifier=actionModifier.testTag("apply-profile")) { Text(stringResource(R.string.ui_material_profiles)) }
+                OutlinedButton(onClick={chooseProfile=true},enabled=s.invalid.isEmpty(),modifier=actionModifier.testTag("apply-profile")) { Text(stringResource(R.string.ui_apply_to_group)) }
                 TextButton(onClick={saveProfile=true},enabled=s.invalid.isEmpty(),modifier=actionModifier.testTag("save-profile")) { Text(stringResource(R.string.ui_save_profile)) }
             }
             Field(vm,g.id+"label",g.label,stringResource(R.string.ui_group_name),{it.isNotBlank() && it.codePointCount(0,it.length)<=100}){v->vm.group(g.id){it.copy(label=v)}}
@@ -712,6 +759,9 @@ private enum class EditorSection(val title:Int) {
     if(chooseProfile) ProfileChooserDialog(profiles,g,p.unit,onDismiss={chooseProfile=false},
         onApply={ profile -> vm.applyProfile(g.id,profile);chooseProfile=false },
         onDelete={profile->vm.deleteProfile(profile.id) { chooseProfile=false }})
+    if(chooseNewGroupProfile) ProfileChooserDialog(profiles,null,p.unit,onDismiss={chooseNewGroupProfile=false},
+        onApply={ profile -> vm.addGroupFromProfile(profile)?.let { groupId=it };chooseNewGroupProfile=false },
+        onDelete=null)
     if(import) ImportDialog(p.unit,500-p.groups.sumOf{gg->gg.parts.sumOf{it.quantity}},onDismiss={import=false},onCommit={rows->if(p.groups.sumOf{gg->gg.parts.sumOf{it.quantity}}+rows.sumOf{it.quantity}<=500) {vm.group(g.id){it.copy(parts=it.parts+rows)};import=false} else vm.messageResource(R.string.ui_max_pieces)})
     if(preview) {
         val snapshot=exportSnapshot;val plan=exportPlan
@@ -797,6 +847,100 @@ private enum class EditorSection(val title:Int) {
         .ifEmpty { stringResource(R.string.ui_profile_no_lengths) }))
 }
 
+@Composable private fun ColumnScope.ProfileLibrary(vm:PlannerModel,profiles:List<MaterialProfile>,message:String?,onBack:()->Unit) {
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deletionId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editing=profiles.firstOrNull { it.id==editingId }
+    val deletion=profiles.firstOrNull { it.id==deletionId }
+    BackHandler(onBack=onBack)
+    LazyColumn(Modifier.weight(1f).clipToBounds().testTag("profile-library"),contentPadding=PaddingValues(vertical=16.dp),
+        verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        item {
+            TextButton(onClick=onBack) { Text(stringResource(R.string.ui_projects)) }
+            SectionHeading(stringResource(R.string.ui_material_profiles),stringResource(R.string.ui_profile_library_info))
+            Button(enabled=profiles.size<MAX_PROFILES,onClick={creating=true},modifier=Modifier.fillMaxWidth().testTag("create-profile")) {
+                Text(stringResource(R.string.ui_new_profile))
+            }
+            if(profiles.isEmpty()) Text(stringResource(R.string.ui_profile_library_empty))
+            if(profiles.size>=MAX_PROFILES) Text(stringResource(R.string.ui_profile_limit))
+        }
+        message?.let { item { MessagePanel(it) { vm.message(null) } } }
+        items(profiles.asReversed(),key={it.id}) { profile ->
+            SectionCard(profile.name) {
+                ProfileDimensions(profile,UnitKind.MM)
+                ResponsiveActions { actionModifier ->
+                    OutlinedButton(onClick={editingId=profile.id},modifier=actionModifier.testTag("edit-global-profile-"+profile.id)) {
+                        Text(stringResource(R.string.ui_edit_profile))
+                    }
+                    TextButton(onClick={deletionId=profile.id},modifier=actionModifier) { Text(stringResource(R.string.ui_delete)) }
+                }
+            }
+        }
+    }
+    if(creating || editing!=null) EditLibraryProfileDialog(editing,profiles,
+        onDismiss={creating=false;editingId=null},
+        onSave={profile->vm.storeProfile(profile,editing!=null) { creating=false;editingId=null }})
+    if(deletion!=null) AlertDialog(onDismissRequest={deletionId=null},
+        title={Text(stringResource(R.string.ui_delete_profile,deletion.name))},
+        text={Text(stringResource(R.string.ui_delete_profile_info))},
+        confirmButton={TextButton(onClick={vm.deleteProfile(deletion.id){deletionId=null}}) { Text(stringResource(R.string.ui_delete)) }},
+        dismissButton={TextButton(onClick={deletionId=null}) { Text(stringResource(R.string.ui_cancel)) }})
+}
+
+@Composable private fun EditLibraryProfileDialog(existing:MaterialProfile?,profiles:List<MaterialProfile>,
+    onDismiss:()->Unit,onSave:(MaterialProfile)->Unit) {
+    val sep=DecimalFormatSymbols.getInstance().decimalSeparator
+    fun mm(value:Long)=Lengths.exactMm(value).replace('.',sep)
+    var name by rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
+    var material by rememberSaveable { mutableStateOf(existing?.material.orEmpty()) }
+    var kerf by rememberSaveable { mutableStateOf(mm(existing?.kerf ?: 3*MM)) }
+    var start by rememberSaveable { mutableStateOf(mm(existing?.startTrim ?: 0L)) }
+    var end by rememberSaveable { mutableStateOf(mm(existing?.endTrim ?: 0L)) }
+    var tail by rememberSaveable { mutableStateOf(mm(existing?.threshold ?: 300*MM)) }
+    var lengths by rememberSaveable { mutableStateOf(existing?.purchaseLengths?.joinToString("\n",transform=::mm).orEmpty()) }
+    var saving by remember { mutableStateOf(false) }
+    val values=listOf(kerf,start,end,tail).map { runCatching { parseProfileMm(it) }.getOrNull() }
+    val purchaseLengths=runCatching { lengths.lineSequence().filter { it.isNotBlank() }.map(::parseProfileMm).toList() }.getOrNull()
+    val validLengths=purchaseLengths!=null && purchaseLengths.size<=200 && purchaseLengths.all { it>0L } &&
+        purchaseLengths.distinct()==purchaseLengths
+    val duplicate=profiles.any { it.id!=existing?.id && it.name.equals(name.trim(),ignoreCase=true) }
+    val valid=MaterialProfile.validName(name.trim()) && MaterialProfile.validName(material.trim()) &&
+        !duplicate && values.all { it!=null } && validLengths
+    AlertDialog(onDismissRequest={if(!saving) onDismiss()},
+        title={Text(stringResource(if(existing==null) R.string.ui_new_profile else R.string.ui_edit_profile))},
+        text={
+            Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.ui_profile_edit_info))
+                OutlinedTextField(name,{if(it.length<=400) name=it},label={Text(stringResource(R.string.ui_profile_name))},
+                    modifier=Modifier.fillMaxWidth().testTag("library-profile-name"),singleLine=true,isError=duplicate,
+                    supportingText=if(duplicate) {{Text(stringResource(R.string.ui_profile_duplicate_name))}} else null)
+                OutlinedTextField(material,{if(it.length<=400) material=it},label={Text(stringResource(R.string.ui_material_name))},
+                    modifier=Modifier.fillMaxWidth().testTag("library-profile-material"),singleLine=true)
+                ProfileMmField(kerf,{kerf=it},R.string.ui_blade_kerf,values[0]==null)
+                ProfileMmField(start,{start=it},R.string.ui_start_trim,values[1]==null)
+                ProfileMmField(end,{end=it},R.string.ui_end_trim,values[2]==null)
+                ProfileMmField(tail,{tail=it},R.string.ui_reuse_threshold,values[3]==null)
+                OutlinedTextField(lengths,{if(it.length<=6000) lengths=it},
+                    label={Text(stringResource(R.string.ui_profile_purchase_mm))},modifier=Modifier.fillMaxWidth().testTag("library-profile-lengths"),
+                    minLines=2,maxLines=4,isError=!validLengths,
+                    supportingText={Text(stringResource(if(validLengths) R.string.ui_profile_purchase_hint else R.string.ui_profile_purchase_invalid))})
+            }
+        },
+        confirmButton={TextButton(enabled=valid && !saving,onClick={
+            saving=true
+            onSave(MaterialProfile(existing?.id ?: id(),name.trim(),material.trim(),
+                requireNotNull(values[0]),requireNotNull(values[1]),requireNotNull(values[2]),requireNotNull(values[3]),requireNotNull(purchaseLengths)))
+        },modifier=Modifier.testTag("library-profile-save")) { Text(stringResource(R.string.ui_save)) }},
+        dismissButton={TextButton(enabled=!saving,onClick=onDismiss){Text(stringResource(R.string.ui_cancel))}})
+}
+
+@Composable private fun ProfileMmField(value:String,onChange:(String)->Unit,label:Int,invalid:Boolean) {
+    OutlinedTextField(value,{if(it.length<=32) onChange(it)},label={Text(stringResource(label)+ " ("+stringResource(R.string.ui_mm)+")")},
+        keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth(),
+        singleLine=true,isError=invalid,supportingText=if(invalid) {{Text(stringResource(R.string.ui_invalid_value))}} else null)
+}
+
 @Composable private fun SaveProfileDialog(group:Group,profiles:List<MaterialProfile>,unit:UnitKind,
     onDismiss:()->Unit,onSave:(String)->Unit) {
     var name by rememberSaveable { mutableStateOf(group.label) }
@@ -817,18 +961,18 @@ private enum class EditorSection(val title:Int) {
         dismissButton={TextButton(enabled=!saving,onClick=onDismiss) { Text(stringResource(R.string.ui_cancel)) }})
 }
 
-@Composable private fun ProfileChooserDialog(profiles:List<MaterialProfile>,group:Group,unit:UnitKind,
-    onDismiss:()->Unit,onApply:(MaterialProfile)->Unit,onDelete:(MaterialProfile)->Unit) {
+@Composable private fun ProfileChooserDialog(profiles:List<MaterialProfile>,group:Group?,unit:UnitKind,
+    onDismiss:()->Unit,onApply:(MaterialProfile)->Unit,onDelete:((MaterialProfile)->Unit)?) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var deletion by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf(false) }
     val selected=profiles.firstOrNull { it.id==selectedId }
-    if(deletion && selected!=null) {
+    if(deletion && selected!=null && onDelete!=null) {
         AlertDialog(onDismissRequest={deletion=false},title={Text(stringResource(R.string.ui_delete_profile,selected.name))},
             text={Text(stringResource(R.string.ui_delete_profile_info))},
             confirmButton={TextButton(onClick={onDelete(selected)}){Text(stringResource(R.string.ui_delete))}},
             dismissButton={TextButton(onClick={deletion=false}){Text(stringResource(R.string.ui_cancel))}})
-    } else if(confirmation && selected!=null) {
+    } else if(confirmation && selected!=null && group!=null) {
         AlertDialog(onDismissRequest={confirmation=false},title={Text(stringResource(R.string.ui_confirm_profile,selected.name))},
             text={Text(stringResource(R.string.ui_apply_profile_info,group.label))},
             confirmButton={TextButton(onClick={onApply(selected)},modifier=Modifier.testTag("apply-profile-confirmed")){Text(stringResource(R.string.ui_apply_profile))}},
@@ -848,10 +992,12 @@ private enum class EditorSection(val title:Int) {
             if(selected!=null) {
                 HorizontalDivider()
                 ProfileDimensions(selected,unit)
-                TextButton(onClick={deletion=true}) { Text(stringResource(R.string.ui_delete_selected_profile)) }
+                if(onDelete!=null) TextButton(onClick={deletion=true}) { Text(stringResource(R.string.ui_delete_selected_profile)) }
             }
         }
-    },confirmButton={TextButton(enabled=selected!=null,onClick={confirmation=true},modifier=Modifier.testTag("confirm-apply-profile")) { Text(stringResource(R.string.ui_apply_profile)) }},
+    },confirmButton={TextButton(enabled=selected!=null,onClick={
+        if(group==null) selected?.let(onApply) else confirmation=true
+    },modifier=Modifier.testTag("confirm-apply-profile")) { Text(stringResource(if(group==null) R.string.ui_create_group_from_profile else R.string.ui_apply_profile)) }},
         dismissButton={TextButton(onClick=onDismiss){Text(stringResource(R.string.ui_cancel))}})
 }
 

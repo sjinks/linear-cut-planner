@@ -15,7 +15,7 @@
   <string name="ui_mm">мм</string>
   <string name="ui_inch">дюйм</string>
   <string name="ui_material_groups">Групи матеріалів</string>
-  <string name="ui_add_group">Додати групу</string>
+  <string name="ui_add_group">Додати порожню групу</string>
   <string name="ui_remove_group">Видалити групу</string>
   <string name="ui_each_piece_reserves_one_kerf_trims_include_their_b">Для кожної деталі враховано один пропил; обрізки країв містять втрати на пропил. Для однієї деталі повної довжини без обрізання країв пропил не потрібен.</string>
   <string name="ui_parts">Деталі</string>
@@ -219,4 +219,21 @@
   <string name="ui_profile_storage_error">Не вдалося зчитати або оновити бібліотеку профілів матеріалів.</string>
   <string name="ui_profile_stock_limit">Після застосування профілю буде перевищено обмеження на кількість рядків заготовок у проєкті. Спочатку видаліть непотрібні рядки.</string>
   <string name="ui_confirm_profile">Застосувати профіль «%1$s»?</string>
+  <string name="ui_saved_profiles">Збережені профілі</string>
+  <string name="ui_add_group_profile_hint">Створіть нову групу зі збереженого профілю.</string>
+  <string name="ui_add_named_profile">Додати з профілю «%1$s»</string>
+  <string name="ui_all_profiles">Усі профілі</string>
+  <string name="ui_apply_to_group">Застосувати профіль до цієї групи</string>
+  <string name="ui_create_group_from_profile">Створити групу</string>
+  <string name="ui_profile_group_created">Групу створено з профілю. Перевірте кількість і ціни заготовок.</string>
+  <string name="ui_group_limit">Проєкт може містити до 20 груп матеріалів.</string>
+  <string name="ui_new_profile">Новий профіль матеріалу</string>
+  <string name="ui_edit_profile">Редагувати профіль</string>
+  <string name="ui_profile_library_empty">Створіть профіль тут або збережіть його з проєкту.</string>
+  <string name="ui_profile_edit_info">Розміри в міліметрах. Зміни впливають лише на нові групи.</string>
+  <string name="ui_material_name">Назва матеріалу</string>
+  <string name="ui_profile_purchase_mm">Стандартні довжини для закупівлі (мм)</string>
+  <string name="ui_profile_purchase_hint">По одній довжині на рядок, необов’язково.</string>
+  <string name="ui_profile_purchase_invalid">Введіть до 200 різних додатних довжин, по одній на рядок.</string>
+  <string name="app_name_preview">Планувальник розкрою (тест)</string>
 </resources>

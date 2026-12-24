@@ -38,6 +38,30 @@ class MaterialProfileTest {
         assertEquals(applied,profile.applyTo(applied) { error("Repeated application must not duplicate stock") })
         assertNull(InputValidator.structuralError(p.copy(groups=listOf(applied))))
     }
+    @Test fun newGroupIsAnIndependentTemplateCopyWithExactDimensions() {
+        val profile=MaterialProfile("preset","Pipe","Aluminium",parseProfileMm("3,175"),2,3,4,listOf(parseProfileMm("3048")))
+        var serial=0
+        val original=newProject(true)
+        val group=profile.newGroup { "new-${serial++}" }
+        assertEquals("0.125",Lengths.display(group.kerf,UnitKind.INCH))
+        assertEquals("120",Lengths.display(group.stock.single().length,UnitKind.INCH))
+        assertTrue(group.parts.isEmpty())
+        assertNull(group.stock.single().quantity)
+        assertNull(group.stock.single().price)
+        assertEquals(Origin.PURCHASE,group.stock.single().origin)
+        assertNull(InputValidator.structuralError(original.copy(groups=original.groups+group)))
+        val changed=profile.copy(material="Updated",kerf=99).newGroup { "new-${serial++}" }
+        assertEquals("Aluminium",group.label)
+        assertNotEquals(group.id,changed.id)
+        assertNotEquals(group.stock.single().id,changed.stock.single().id)
+    }
+    @Test fun profileMillimetreEntryPreservesNanometresAndRejectsInvalidValues() {
+        assertEquals(1L,parseProfileMm("0.000001"))
+        assertEquals(3_175_000L,parseProfileMm("3,175"))
+        assertEquals(MAX_LENGTH,parseProfileMm("20000"))
+        for(value in listOf("-1","0.0000001","20000.000001","1,2.3","1e2",""))
+            assertTrue(value,runCatching { parseProfileMm(value) }.isFailure)
+    }
     @Test fun rejectsInvalidAndAmbiguousProfiles() {
         val profile=MaterialProfile("profile","Preset","Steel",0,0,0,0,listOf(1))
         assertFalse(profile.copy(purchaseLengths=listOf(0)).valid())

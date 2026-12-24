@@ -15,7 +15,7 @@
   <string name="ui_mm">mm</string>
   <string name="ui_inch">inch</string>
   <string name="ui_material_groups">Material groups</string>
-  <string name="ui_add_group">Add group</string>
+  <string name="ui_add_group">Add empty group</string>
   <string name="ui_remove_group">Remove group</string>
   <string name="ui_each_piece_reserves_one_kerf_trims_include_their_b">Each piece reserves one kerf; trims include their blade loss. A single untrimmed full-length piece needs no cut.</string>
   <string name="ui_parts">Parts</string>
@@ -207,4 +207,21 @@
   <string name="ui_profile_storage_error">Could not read or update the material profile library.</string>
   <string name="ui_profile_stock_limit">This profile would exceed the project stock-row limit. Remove unused stock rows before applying it.</string>
   <string name="ui_confirm_profile">Apply profile %1$s?</string>
+  <string name="ui_saved_profiles">Saved profiles</string>
+  <string name="ui_add_group_profile_hint">Add a new group using a saved template.</string>
+  <string name="ui_add_named_profile">Add from %1$s</string>
+  <string name="ui_all_profiles">Browse all profiles</string>
+  <string name="ui_apply_to_group">Apply profile to this group</string>
+  <string name="ui_create_group_from_profile">Create group</string>
+  <string name="ui_profile_group_created">Group created from profile. Check stock quantities and prices.</string>
+  <string name="ui_group_limit">A project can contain up to 20 material groups.</string>
+  <string name="ui_new_profile">New material profile</string>
+  <string name="ui_edit_profile">Edit profile</string>
+  <string name="ui_profile_library_empty">Create a profile here or save one from a project.</string>
+  <string name="ui_profile_edit_info">Dimensions are in millimetres. Changes affect future groups only.</string>
+  <string name="ui_material_name">Material name</string>
+  <string name="ui_profile_purchase_mm">Standard purchase lengths (mm)</string>
+  <string name="ui_profile_purchase_hint">One length per line, optional.</string>
+  <string name="ui_profile_purchase_invalid">Enter up to 200 distinct positive lengths, one per line.</string>
+  <string name="app_name_preview">Linear Cut Planner (preview)</string>
 </resources>

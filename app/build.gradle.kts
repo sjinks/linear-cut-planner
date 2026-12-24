@@ -11,9 +11,10 @@ android {
         applicationId = "com.example.linearcut"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.1.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
     testOptions {
         managedDevices {
@@ -27,7 +28,11 @@ android {
         }
     }
     buildTypes {
-        debug { applicationIdSuffix = ".dev" }
+        debug {
+            val preview = providers.gradleProperty("previewInstall").orNull == "true"
+            applicationIdSuffix = if (preview) ".preview" else ".dev"
+            manifestPlaceholders["appLabel"] = if (preview) "@string/app_name_preview" else "@string/app_name"
+        }
     }
     buildFeatures { compose = true }
     compileOptions {

@@ -82,6 +82,61 @@ class IntegrationTest {
         assertFieldValue(label, value)
     }
 
+    @Test fun globalProfileCreatesPopulatedGroupWithoutChangingExistingGroup() {
+        val suffix=java.util.UUID.randomUUID().toString().take(8)
+        val profileName="Template $suffix"
+        val materialName="Pipe $suffix"
+        val projectName="Direct $suffix"
+        compose.onNodeWithTag("home").performScrollToNode(hasTestTag("global-profiles"))
+        compose.onNodeWithTag("global-profiles").performClick()
+        compose.onNodeWithTag("create-profile").performClick()
+        compose.onNodeWithTag("library-profile-name").performTextReplacement(profileName)
+        compose.onNodeWithTag("library-profile-material").performScrollTo().performTextReplacement(materialName)
+        compose.onNode(hasText("Blade kerf (mm)") and hasSetTextAction()).performScrollTo().performTextReplacement("3.175")
+        compose.onNodeWithTag("library-profile-lengths").performScrollTo().performTextReplacement("3048")
+        val activity=compose.activity
+        compose.runOnUiThread {
+            WindowCompat.getInsetsController(activity.window, activity.window.decorView).hide(WindowInsetsCompat.Type.ime())
+        }
+        compose.onNodeWithTag("library-profile-save").assertIsEnabled().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("library-profile-save").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("profile-library").performScrollToNode(hasText(profileName))
+        compose.onNodeWithText(profileName).assertIsDisplayed()
+        compose.onNodeWithTag("profile-library").performScrollToNode(hasText("Projects"))
+        compose.onNodeWithText("Projects").performClick()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("home").performScrollToNode(hasText("Sample"))
+        compose.onNodeWithText("Sample").performClick()
+        editField("Project name",projectName)
+        // Existing sample already has real part/stock rows; direct creation must not alter those.
+        compose.onNodeWithTag("editor").performScrollToNode(hasText("Add from $profileName"))
+        compose.onNodeWithText("Add from $profileName").assertIsDisplayed().performClick()
+        val selectedGroup=hasText(materialName) and isSelected()
+        compose.onNodeWithTag("editor").performScrollToNode(selectedGroup)
+        compose.onNode(selectedGroup).assertIsDisplayed()
+        assertFieldValue("Group name",materialName)
+        assertFieldValue("Blade kerf (mm)","3.175".replace('.',java.text.DecimalFormatSymbols.getInstance().decimalSeparator))
+        val db=ProjectDatabase.open(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            var persisted:Project?=null
+            compose.waitUntil(5_000) {
+                persisted=runBlocking { db.projects().all().first().firstOrNull { it.name==projectName }?.let { ProjectJson.decode(it.snapshot) } }
+                persisted?.groups?.size==2
+            }
+            val (original,created)=requireNotNull(persisted).groups
+            assertEquals("Steel profile",original.label)
+            assertEquals(3,original.parts.size)
+            assertEquals(6000*MM,original.stock.single().length)
+            assertEquals(1200L,original.stock.single().price)
+            assertEquals(materialName,created.label)
+            assertEquals(3_175_000L,created.kerf)
+            assertTrue(created.parts.isEmpty())
+            assertEquals(3048*MM,created.stock.single().length)
+            assertNull(created.stock.single().quantity)
+            assertNull(created.stock.single().price)
+        } finally { db.close() }
+    }
+
     @Test fun materialProfileReusedInNewProjectAfterActivityRecreation() {
         val suffix = java.util.UUID.randomUUID().toString().take(8)
         val profileName = "Preset $suffix"
@@ -113,6 +168,12 @@ class IntegrationTest {
         compose.onNodeWithTag("editor").performScrollToNode(hasText("Projects"))
         compose.onNodeWithText("Projects").performClick()
         compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("home").performScrollToNode(hasTestTag("global-profiles"))
+        compose.onNodeWithTag("global-profiles").performClick()
+        compose.onNodeWithTag("profile-library").performScrollToNode(hasText(profileName))
+        compose.onNodeWithText(profileName).assertIsDisplayed()
+        compose.onNodeWithTag("profile-library").performScrollToNode(hasText("Projects"))
+        compose.onNodeWithText("Projects").performClick()
         compose.onNodeWithTag("home").performScrollToNode(hasText("New project"))
         compose.onNodeWithText("New project").performClick()
         editField("Project name", targetName)

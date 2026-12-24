@@ -26,6 +26,21 @@ Pin Gradle 8.13, AGP 8.13.2 and Kotlin 2.2.21; these are compatible with API 36
 ([Android Gradle Plugin compatibility](https://developer.android.com/build/releases/about-agp)).
 The Android SDK and dependency downloads are build-time only.
 
+## Material profiles
+
+Open **Material profiles** from the project list to create, edit or delete
+device-wide reusable templates. The library editor accepts exact millimetres
+and optional standard purchase lengths (one per line); projects can still use
+inches. In Setup, create an empty material group or add a group directly from
+a saved profile. Applying a profile to the selected group is a separate
+confirmed action. Later template edits or deletion do not change groups already
+created. Parts, physical inventory, quantities and prices are never templated.
+
+The existing profile library schema is unchanged. Project JSON backups do not
+include named profiles. To test beside a differently signed development build,
+use `-PpreviewInstall=true` with `:app:assembleDebug`; this installs under a
+separate preview application ID and does not migrate existing app data.
+
 ## Solver
 
 Lengths in integer nanometres; prices in integer minor units.
