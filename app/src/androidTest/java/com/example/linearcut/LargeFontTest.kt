@@ -1,5 +1,7 @@
 package com.example.linearcut
 
+import android.app.LocaleManager
+import android.os.LocaleList
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -20,8 +22,8 @@ import org.junit.runners.model.Statement
 
 /**
  * Exercises the real activity with Android's system font setting at 200%.
- * The outer rule sets the value before launching the activity and restores
- * the previous value even after a failing test. Run on a test device only.
+ * The outer rule sets font scale and app locale before launching the activity
+ * and restores both even after a failing test. Run on a test device only.
  */
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 34)
@@ -33,17 +35,26 @@ class LargeFontTest {
             InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
         ).bufferedReader().use { it.readText().trim() }
 
-    private val fontScaleRule = TestRule { base, _ ->
+    private val fontScaleRule = TestRule { base, description ->
         object : Statement() {
             override fun evaluate() {
                 val previous = shell("settings get system font_scale")
                 require(previous == "null" || previous.toFloatOrNull()?.isFinite() == true)
+                val context = InstrumentationRegistry.getInstrumentation().targetContext
+                val localeManager = requireNotNull(context.getSystemService(LocaleManager::class.java))
+                val previousLocales = localeManager.applicationLocales
+                val language = if (description.methodName == "ukrainianTabsRemainReachableAt200PercentFontScale") "uk" else "en"
                 try {
+                    localeManager.applicationLocales = LocaleList.forLanguageTags(language)
                     shell("settings put system font_scale 2.0")
                     base.evaluate()
                 } finally {
-                    if (previous == "null") shell("settings delete system font_scale")
-                    else shell("settings put system font_scale ${previous.toFloat()}")
+                    try {
+                        if (previous == "null") shell("settings delete system font_scale")
+                        else shell("settings put system font_scale ${previous.toFloat()}")
+                    } finally {
+                        localeManager.applicationLocales = previousLocales
+                    }
                 }
             }
         }
@@ -149,6 +160,45 @@ class LargeFontTest {
             assertTextNotClipped("PDF preview")
             assertTextNotClipped("Calculation finished")
             compose.onNodeWithTag("calculate").assertIsDisplayed()
+        }
+    }
+
+    @Test fun ukrainianTabsRemainReachableAt200PercentFontScale() {
+        compose.checkpoint("Ukrainian 200%: verify actual activity locale and font scale") {
+            compose.waitUntil(5_000) {
+                val configuration = compose.activity.resources.configuration
+                configuration.fontScale == 2.0f && configuration.locales[0].language == "uk"
+            }
+            compose.onNodeWithTag("home").performScrollToNode(hasText("Приклад"))
+            assertTextNotClipped("Приклад")
+            compose.onNodeWithText("Приклад").performClick()
+        }
+        fun selected(section: String, label: String) {
+            val tag = "section-$section"
+            compose.onNodeWithTag(tag).assertIsSelected().assertIsDisplayed()
+            assertTextNotClipped(label, tag)
+        }
+        compose.checkpoint("Ukrainian 200%: direct navigation to offscreen Plan and back") {
+            selected("SETUP", "Параметри")
+            compose.onNodeWithTag("section-RESULTS").performScrollTo().assertIsDisplayed().performClick()
+            selected("RESULTS", "План")
+            compose.onNodeWithTag("section-SETUP").performScrollTo().assertIsDisplayed().performClick()
+            selected("SETUP", "Параметри")
+        }
+        compose.checkpoint("Ukrainian 200%: guided navigation and calculated plan") {
+            compose.onNodeWithTag("next").assertIsDisplayed().performClick()
+            selected("PARTS", "Деталі")
+            compose.onNodeWithTag("next").assertIsDisplayed().performClick()
+            selected("STOCK", "Заготовки")
+            assertTextNotClipped("Розрахувати")
+            compose.onNodeWithTag("calculate").assertIsDisplayed().performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("Розрахунок завершено").fetchSemanticsNodes().isNotEmpty()
+            }
+            selected("RESULTS", "План")
+            assertTextNotClipped("Розрахунок завершено")
+            compose.onNodeWithTag("editor").performScrollToNode(hasText("Доведено оптимальний"))
+            assertTextNotClipped("Доведено оптимальний")
         }
     }
 }
