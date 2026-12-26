@@ -98,6 +98,64 @@ class IntegrationTest {
         compose.onNodeWithText("Workshop report preview").assertIsDisplayed()
     }
 
+    @Test fun csvImportAndStockEditsSurviveSectionChanges() {
+        compose.onNodeWithText("New project").performClick()
+        compose.onNodeWithTag("next").performClick()
+
+        fun openPreview() {
+            compose.onNodeWithTag("editor").performScrollToNode(hasText("CSV / Paste"))
+            compose.onNodeWithText("CSV / Paste").performClick()
+            val field = hasText("Paste label,length,quantity") and hasSetTextAction()
+            compose.onNodeWithTag("csv-import-list").performScrollToNode(field)
+            compose.onNode(field).performTextReplacement("label,length,quantity\nBrace,1250,2\n")
+            val activity = compose.activity
+            compose.runOnUiThread {
+                WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                    .hide(WindowInsetsCompat.Type.ime())
+            }
+            compose.onNodeWithTag("csv-import-list").performScrollToNode(hasText("Preview"))
+            compose.onNodeWithText("Preview").performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithText("Import").fetchSemanticsNodes().singleOrNull()
+                    ?.config?.getOrNull(SemanticsProperties.Disabled) == null &&
+                    compose.onAllNodesWithText("Import").fetchSemanticsNodes().size == 1
+            }
+            compose.onNodeWithText("Import").assertIsEnabled()
+        }
+
+        openPreview()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithTag(
+            "editor"
+        ).performScrollToNode(hasText("Add the finished lengths you need, or import a spreadsheet.", substring = true))
+        compose.onNodeWithText(
+            "Add the finished lengths you need, or import a spreadsheet.",
+            substring = true
+        ).assertIsDisplayed()
+
+        openPreview()
+        compose.onNodeWithText("Import").performClick()
+        assertFieldValue("Part label", "Brace")
+        editField("Quantity", "3")
+        compose.onNodeWithTag("next").performClick()
+        compose.onNodeWithTag("editor").performScrollToNode(hasText("Add purchase"))
+        compose.onNodeWithText("Add purchase").performClick()
+        editField("Stock label", "Bar")
+        editField("Stock length (mm)", "4000")
+        compose.onNodeWithTag("section-PARTS").performClick()
+        assertFieldValue("Quantity", "3")
+        compose.onNodeWithTag("section-STOCK").performClick()
+        assertFieldValue("Stock label", "Bar")
+        assertFieldValue("Stock length (mm)", "4000")
+        compose.onNodeWithTag("calculate").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Proven optimal").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("section-RESULTS").assertIsSelected()
+        compose.onNodeWithTag("editor").performScrollToNode(hasText("[1.1] #1, Purchase stock, 4000 mm — Bar"))
+        compose.onNodeWithText("[1.1] #1, Purchase stock, 4000 mm — Bar").assertIsDisplayed()
+    }
+
     @Test fun homeSecondaryActionsAlignWithFullWidthProfilesButton() {
         compose.onNodeWithTag("home").performScrollToNode(hasTestTag("global-profiles"))
         val sample = compose.onNodeWithTag("home-sample").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
