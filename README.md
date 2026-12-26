@@ -79,3 +79,10 @@ assignments without production search code.
 See [docs/verification.md](docs/verification.md) for actual tests and remaining
 acceptance criteria. This is a development checkpoint, not a production release.
 Confirm actual blade width, trim, workholding and cut suitability independently.
+
+
+### Code quality
+
+Kotlin sources (including tests and Gradle Kotlin scripts) follow Android Kotlin style, enforced by Spotless/ktlint. Format code with `./gradlew spotlessApply`; verify it with `./gradlew spotlessCheck`.
+
+`./gradlew detekt` runs source-only Detekt on production Kotlin. Its checked-in baseline records existing findings rather than disabling rules. Do not regenerate the baseline to hide new findings; remove an entry after fixing its underlying issue. Android lint and unit tests remain part of the verification build.
