@@ -1,0 +1,110 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:Domain.kt$InputValidator$!p.id.validLabel(100) || p.id.isBlank() || p.name.isBlank() || !p.name.validLabel(120) || p.revision !in 0 until Long.MAX_VALUE</ID>
+    <ID>ComplexCondition:Domain.kt$InputValidator$!s.label.validLabel(100) || s.length !in 1L..MAX_LENGTH || (s.quantity != null &amp;&amp; s.quantity !in 1..500) || (s.origin == Origin.EXISTING &amp;&amp; (s.quantity == null || s.price != null)) || (s.price != null &amp;&amp; (s.price !in 0L..MAX_PRICE || p.currency == null))</ID>
+    <ID>ComplexCondition:Freshness.kt$current == null || snapshot == null || current != snapshot || invalid</ID>
+    <ID>ComplexCondition:MainActivity.kt$PlannerModel$epoch.current( ticket ) &amp;&amp; _state.value.project?.id == p.id &amp;&amp; _state.value.project?.revision == p.revision &amp;&amp; _state.value.objective == objective &amp;&amp; _state.value.invalid.isEmpty()</ID>
+    <ID>ComplexCondition:PlanValidator.kt$PlanValidator$remaining &lt; 0 || b.trim != trims || b.kerf != loss || b.remainder != remaining || b.tail != tail</ID>
+    <ID>ComplexCondition:Solver.kt$Solver$pieces.size == 1 &amp;&amp; stock.length == pieces[0].length &amp;&amp; g.startTrim == 0L &amp;&amp; g.endTrim == 0L</ID>
+    <ID>CyclomaticComplexMethod:Domain.kt$InputValidator$fun structuralError(p: Project): String?</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun ColumnScope.Editor(vm: PlannerModel, s: EditorState, p: Project)</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun EditLibraryProfileDialog( existing: MaterialProfile?, profiles: List&lt;MaterialProfile&gt;, onDismiss: () -&gt; Unit, onSave: (MaterialProfile) -&gt; Unit )</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun ImportDialog( unit: UnitKind, remainingPieces: Int, onDismiss: () -&gt; Unit, onCommit: (List&lt;PartRow&gt;) -&gt; Unit )</ID>
+    <ID>CyclomaticComplexMethod:PartImport.kt$PartImport$fun parts( text: String, unit: UnitKind, delimiter: Char = ',', mapping: Mapping? = null, header: Boolean = true, decimalSeparator: Char = '.' ): Preview</ID>
+    <ID>CyclomaticComplexMethod:PartImport.kt$PartImport$fun records(text: String, delimiter: Char): List&lt;List&lt;String&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:PlanValidator.kt$PlanValidator$fun validate(p: Project, plan: Plan): String?</ID>
+    <ID>CyclomaticComplexMethod:Reports.kt$Reports$fun summary(context: Context, p: Project, plan: Plan): List&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:Solver.kt$Solver$private fun search(g: Group, mode: Mode, objective: Objective, options: Options, budget: Budget): Searched</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun ColumnScope.Editor(vm: PlannerModel, s: EditorState, p: Project)</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun EditLibraryProfileDialog( existing: MaterialProfile?, profiles: List&lt;MaterialProfile&gt;, onDismiss: () -&gt; Unit, onSave: (MaterialProfile) -&gt; Unit )</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun ImportDialog( unit: UnitKind, remainingPieces: Int, onDismiss: () -&gt; Unit, onCommit: (List&lt;PartRow&gt;) -&gt; Unit )</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun Planner(vm: PlannerModel)</ID>
+    <ID>MagicNumber:Domain.kt$InputValidator$100</ID>
+    <ID>MagicNumber:Domain.kt$InputValidator$120</ID>
+    <ID>MagicNumber:Domain.kt$InputValidator$20</ID>
+    <ID>MagicNumber:Domain.kt$InputValidator$200L</ID>
+    <ID>MagicNumber:Domain.kt$InputValidator$500</ID>
+    <ID>MagicNumber:Domain.kt$InputValidator$500L</ID>
+    <ID>MagicNumber:Domain.kt$Lengths$3</ID>
+    <ID>MagicNumber:Domain.kt$Lengths$4</ID>
+    <ID>MagicNumber:Domain.kt$Money$4</ID>
+    <ID>MagicNumber:MainActivity.kt$.11f</ID>
+    <ID>MagicNumber:MainActivity.kt$.24f</ID>
+    <ID>MagicNumber:MainActivity.kt$.27f</ID>
+    <ID>MagicNumber:MainActivity.kt$.38f</ID>
+    <ID>MagicNumber:MainActivity.kt$1.3f</ID>
+    <ID>MagicNumber:MainActivity.kt$100</ID>
+    <ID>MagicNumber:MainActivity.kt$1000</ID>
+    <ID>MagicNumber:MainActivity.kt$1024</ID>
+    <ID>MagicNumber:MainActivity.kt$120</ID>
+    <ID>MagicNumber:MainActivity.kt$200</ID>
+    <ID>MagicNumber:MainActivity.kt$3</ID>
+    <ID>MagicNumber:MainActivity.kt$300</ID>
+    <ID>MagicNumber:MainActivity.kt$32</ID>
+    <ID>MagicNumber:MainActivity.kt$400</ID>
+    <ID>MagicNumber:MainActivity.kt$500</ID>
+    <ID>MagicNumber:MainActivity.kt$6000</ID>
+    <ID>MagicNumber:MainActivity.kt$PlannerModel$1024</ID>
+    <ID>MagicNumber:MainActivity.kt$PlannerModel$105</ID>
+    <ID>MagicNumber:MainActivity.kt$PlannerModel$20</ID>
+    <ID>MagicNumber:MainActivity.kt$PlannerModel$5</ID>
+    <ID>MagicNumber:MainActivity.kt$PlannerModel$512</ID>
+    <ID>MagicNumber:MaterialProfiles.kt$MaterialProfile$100</ID>
+    <ID>MagicNumber:MaterialProfiles.kt$MaterialProfile$200</ID>
+    <ID>MagicNumber:MaterialProfiles.kt$MaterialProfile.Companion$100</ID>
+    <ID>MagicNumber:MaterialProfiles.kt$MaterialProfileJson$1_000_000</ID>
+    <ID>MagicNumber:MaterialProfiles.kt$MaterialProfileJson$200</ID>
+    <ID>MagicNumber:PartImport.kt$PartImport$100</ID>
+    <ID>MagicNumber:PartImport.kt$PartImport$1024</ID>
+    <ID>MagicNumber:PartImport.kt$PartImport$500</ID>
+    <ID>MagicNumber:PartImport.kt$PartImport$501</ID>
+    <ID>MagicNumber:PlanValidator.kt$PlanValidator$500</ID>
+    <ID>MagicNumber:Reports.kt$Reports$100</ID>
+    <ID>MagicNumber:Reports.kt$Reports$11f</ID>
+    <ID>MagicNumber:Reports.kt$Reports$15</ID>
+    <ID>MagicNumber:Reports.kt$Reports$30f</ID>
+    <ID>MagicNumber:Reports.kt$Reports$40f</ID>
+    <ID>MagicNumber:Reports.kt$Reports$595</ID>
+    <ID>MagicNumber:Reports.kt$Reports$612</ID>
+    <ID>MagicNumber:Reports.kt$Reports$792</ID>
+    <ID>MagicNumber:Reports.kt$Reports$842</ID>
+    <ID>MagicNumber:Solver.kt$Solver$10</ID>
+    <ID>MagicNumber:Solver.kt$Solver$100_000</ID>
+    <ID>MagicNumber:Solver.kt$Solver.Budget$1_000_000L</ID>
+    <ID>MagicNumber:Solver.kt$Solver.Budget$5_000</ID>
+    <ID>MagicNumber:Storage.kt$1200</ID>
+    <ID>MagicNumber:Storage.kt$1500</ID>
+    <ID>MagicNumber:Storage.kt$1800</ID>
+    <ID>MagicNumber:Storage.kt$2400</ID>
+    <ID>MagicNumber:Storage.kt$3</ID>
+    <ID>MagicNumber:Storage.kt$300</ID>
+    <ID>MagicNumber:Storage.kt$6000</ID>
+    <ID>MagicNumber:Storage.kt$8192</ID>
+    <ID>MagicNumber:Storage.kt$ProjectJson$1024</ID>
+    <ID>MagicNumber:Storage.kt$ProjectJson$20</ID>
+    <ID>MagicNumber:Storage.kt$ProjectJson$200</ID>
+    <ID>MagicNumber:Storage.kt$ProjectJson$5</ID>
+    <ID>MagicNumber:Storage.kt$ProjectJson$500</ID>
+    <ID>MatchingDeclarationName:Freshness.kt$CalculationEpoch</ID>
+    <ID>NestedBlockDepth:Solver.kt$Solver$private fun search(g: Group, mode: Mode, objective: Objective, options: Options, budget: Budget): Searched</ID>
+    <ID>ReturnCount:Domain.kt$InputValidator$fun error(p: Project, mode: Mode, objective: Objective): String?</ID>
+    <ID>ReturnCount:Domain.kt$InputValidator$fun structuralError(p: Project): String?</ID>
+    <ID>ReturnCount:MainActivity.kt$PlannerModel$fun calculate(): Boolean</ID>
+    <ID>ReturnCount:MainActivity.kt$PlannerModel$fun field(key: String, value: String, valid: Boolean, changed: (String) -&gt; Unit): Boolean</ID>
+    <ID>ReturnCount:MainActivity.kt$PlannerModel$internal fun addGroupFromProfile(profile: MaterialProfile): String?</ID>
+    <ID>ReturnCount:MainActivity.kt$PlannerModel$internal fun applyProfile(gid: String, profile: MaterialProfile): Boolean</ID>
+    <ID>ReturnCount:PartImport.kt$PartImport$fun parts( text: String, unit: UnitKind, delimiter: Char = ',', mapping: Mapping? = null, header: Boolean = true, decimalSeparator: Char = '.' ): Preview</ID>
+    <ID>ReturnCount:PlanValidator.kt$PlanValidator$fun validate(p: Project, plan: Plan): String?</ID>
+    <ID>ReturnCount:Solver.kt$Solver$fun solve(p: Project, mode: Mode, objective: Objective, options: Options = Options()): Result</ID>
+    <ID>ReturnCount:Solver.kt$Solver$fun visit(index: Int)</ID>
+    <ID>ReturnCount:Solver.kt$Solver$private fun compare(a: Candidate, b: Candidate, objective: Objective): Int</ID>
+    <ID>ReturnCount:Solver.kt$Solver$private fun search(g: Group, mode: Mode, objective: Objective, options: Options, budget: Budget): Searched</ID>
+    <ID>SwallowedException:MainActivity.kt$PlannerModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MainActivity.kt$PlannerModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MainActivity.kt$e: Exception</ID>
+    <ID>TooManyFunctions:MainActivity.kt$PlannerModel : AndroidViewModel</ID>
+    <ID>TooManyFunctions:MainActivity.kt$com.example.linearcut.MainActivity.kt</ID>
+  </CurrentIssues>
+</SmellBaseline>
