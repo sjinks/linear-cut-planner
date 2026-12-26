@@ -647,7 +647,7 @@ private enum class EditorSection(val title:Int) {
         }
       items(g.stock,key={r->"stock-"+r.id}) { r -> key(g.id,p.unit) {
                 OutlinedCard(Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(CardInset),verticalArrangement=Arrangement.spacedBy(ActionGap)) {
-                    Text(r.origin.label())
+                    Text("${Reports.stockReference(p.groups.indexOfFirst { it.id==g.id },g,r)} ${r.origin.label()}")
                     Field(vm,r.id+"label",r.label,stringResource(R.string.ui_stock_label),{it.codePointCount(0,it.length)<=100}){v->vm.group(g.id){gg->gg.copy(stock=gg.stock.map{if(it.id==r.id)it.copy(label=v)else it})}}
                     Dimension(vm,r.id+"length",r.length,p.unit,stringResource(R.string.ui_stock_length),false){v->vm.group(g.id){gg->gg.copy(stock=gg.stock.map{if(it.id==r.id)it.copy(length=v)else it})}}
                     Field(vm,r.id+"qty",r.quantity?.toString() ?: "",if(r.origin==Origin.PURCHASE)stringResource(R.string.ui_stock_maximum) else stringResource(R.string.ui_available_count),{(r.origin==Origin.PURCHASE && it.isEmpty())||(it.toIntOrNull()?.let { n -> n in 1..500 } == true)}){v->vm.group(g.id){gg->gg.copy(stock=gg.stock.map{if(it.id==r.id)it.copy(quantity=v.toIntOrNull())else it})}}
@@ -718,19 +718,20 @@ private enum class EditorSection(val title:Int) {
                 }
                 }
               }
-                for((mg,gp) in p.groups.zip(plan.groups)) {
+                for((groupIndex,pair) in p.groups.zip(plan.groups).withIndex()) {
+                  val (mg,gp)=pair
                   item("result-group-"+mg.id) {
                     Text(mg.label,style=MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.ui_unassigned_count,gp.unassigned.size))
                     for((stockId,bars) in gp.bars.groupBy{it.stockId}) {
                         val stock=mg.stock.first{it.id==stockId}
-                        Text(stringResource(R.string.ui_stock_summary,stock.origin.label(),bars.size,dim(stock.length),stock.label))
+                        Text(Reports.stockSummary(context,groupIndex,mg,stock,bars.size,dim(stock.length)))
                     }
                     if(gp.unassigned.isNotEmpty()) Text(gp.unassigned.joinToString(" · "){ pc -> val row=mg.parts.first{it.id==pc.rowId}; "${row.label} #${pc.ordinal}: ${dim(row.length)}" })
                   }
                     items(gp.bars,key={b->"bar-"+mg.id.length+":"+mg.id+b.stockId.length+":"+b.stockId+":"+b.ordinal}) { b ->
                         val stock=mg.stock.first{it.id==b.stockId}
-                        SectionCard(stringResource(R.string.ui_bar_summary,stock.label,b.ordinal,dim(stock.length))) {
+                        SectionCard(Reports.barSummary(context,groupIndex,mg,stock,b.ordinal,dim(stock.length))) {
                             CutDiagram(mg,b,stock)
                             Text(b.pieces.joinToString(" · "){pc-> val r=mg.parts.first{it.id==pc.rowId};"${r.label} #${pc.ordinal}: ${dim(r.length)}"})
                             Text(stringResource(R.string.ui_bar_loss,Lengths.exactMm(b.kerf),Lengths.exactMm(b.trim),Lengths.exactMm(b.remainder),b.tail.label()),style=MaterialTheme.typography.bodySmall)
