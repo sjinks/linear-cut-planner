@@ -8,6 +8,26 @@ import com.example.linearcut.solver.*
 import java.io.OutputStream
 
 internal object Reports {
+    // Report-local reference derived from the original group and stock row order,
+    // not the filtered allocation order. Unique even for duplicate/blank labels.
+    fun stockReference(groupIndex: Int, group: Group, stock: StockRow): String {
+        val rowIndex = group.stock.indexOfFirst { it.id == stock.id }
+        require(rowIndex >= 0)
+        return "[${groupIndex + 1}.${rowIndex + 1}]"
+    }
+
+    private fun origin(context: Context, stock: StockRow) = context.getString(
+        if (stock.origin == Origin.PURCHASE) R.string.ui_origin_purchase else R.string.ui_origin_existing
+    )
+
+    private fun labelSuffix(stock: StockRow) = if (stock.label.isBlank()) "" else " — ${stock.label}"
+
+    fun stockSummary(context: Context, groupIndex: Int, group: Group, stock: StockRow, count: Int, length: String): String =
+        context.getString(R.string.ui_stock_summary, stockReference(groupIndex, group, stock), origin(context, stock), count, length) + labelSuffix(stock)
+
+    fun barSummary(context: Context, groupIndex: Int, group: Group, stock: StockRow, ordinal: Int, length: String): String =
+        context.getString(R.string.ui_bar_summary, stockReference(groupIndex, group, stock), ordinal, origin(context, stock), length) + labelSuffix(stock)
+
     fun summary(context:Context,p: Project, plan: Plan): List<String> = buildList {
         val t=plan.totals
         val sep=java.text.DecimalFormatSymbols.getInstance(context.resources.configuration.locales[0]).decimalSeparator
@@ -27,18 +47,18 @@ internal object Reports {
         add(context.getString(R.string.report_parts,mm(t.finished),mm(t.kerf),mm(t.trim)))
         add(context.getString(R.string.report_remainders,mm(t.reusable),mm(t.scrap)))
         add(context.getString(R.string.report_purchase_list))
-        for((g,gp) in p.groups.zip(plan.groups)) {
+        for((groupIndex, pair) in p.groups.zip(plan.groups).withIndex()) {
+            val (g,gp) = pair
             add(g.label)
             for((stockId,bars) in gp.bars.groupBy { it.stockId }) {
                 val stock=g.stock.first { it.id==stockId }
-                val origin=context.getString(if(stock.origin==Origin.PURCHASE) R.string.ui_origin_purchase else R.string.ui_origin_existing)
-                val price=if(stock.origin==Origin.PURCHASE) " "+context.getString(R.string.report_price_bar,stock.price?.let(::money) ?: unknown) else ""
-                add(context.getString(R.string.ui_stock_summary,origin,bars.size,mm(stock.length),stock.label)+price)
+                val price=if(stock.origin==Origin.PURCHASE) " "+context.getString(R.string.report_price_bar,stock.price?.let(::money) ?: unknown).trimStart() else ""
+                add(stockSummary(context,groupIndex,g,stock,bars.size,mm(stock.length))+price)
             }
             add(context.getString(R.string.report_group_settings,mm(g.kerf),mm(g.startTrim),mm(g.endTrim)))
             for(b in gp.bars) {
                 val stock=g.stock.first { it.id==b.stockId }
-                add(context.getString(R.string.ui_bar_summary,stock.label,b.ordinal,mm(stock.length)))
+                add(barSummary(context,groupIndex,g,stock,b.ordinal,mm(stock.length)))
                 for((i,piece) in b.pieces.withIndex()) {
                     val r=g.parts.first { it.id==piece.rowId }
                     add("  ${i+1}. ${r.label} #${piece.ordinal}: ${mm(r.length)}")

@@ -44,6 +44,8 @@ class IntegrationTest {
         compose.onNodeWithTag("next").assertIsDisplayed().performClick()
         compose.onNodeWithTag("section-STOCK").assertIsSelected()
         compose.onNodeWithTag("next").assertDoesNotExist()
+        compose.onNodeWithTag("editor").performScrollToNode(hasText("[1.1] Purchase stock"))
+        compose.onNodeWithText("[1.1] Purchase stock").assertIsDisplayed()
         // Calculate is the final input action and opens Results automatically.
         compose.onNodeWithTag("calculate").assertIsDisplayed().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Proven optimal").fetchSemanticsNodes().isNotEmpty() }
@@ -51,6 +53,12 @@ class IntegrationTest {
         compose.onNodeWithText("Proven optimal").assertIsDisplayed()
         compose.onNodeWithText("Calculation finished").assertIsDisplayed()
         compose.onNodeWithTag("calculate").assert(hasText("Recalculate"))
+        // The user-visible summary and bar heading use the same stock-row reference.
+        for (line in listOf("[1.1] Purchase stock: 1 × 6000 mm — 6 m bar",
+            "[1.1] #1, Purchase stock, 6000 mm — 6 m bar")) {
+            compose.onNodeWithTag("editor").performScrollToNode(hasText(line))
+            compose.onNodeWithText(line).assertIsDisplayed()
+        }
         compose.onNodeWithTag("editor").performScrollToNode(hasText("PDF preview"))
         compose.onNodeWithText("PDF preview").performClick()
         compose.onNodeWithText("Workshop report preview").assertIsDisplayed()
