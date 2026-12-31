@@ -89,6 +89,9 @@ fun Group.instances(): List<Piece> = parts.flatMapIndexed { row, p ->
 fun Group.allowed(mode: Mode): List<StockRow> = stock.filter { mode == Mode.AVAILABLE || it.origin == Origin.PURCHASE }
 
 object InputValidator {
+    private const val MAX_QUANTITY_PER_ROW = 500
+    private const val MAX_PROJECT_PIECES = 500L
+
     private fun String.validLabel(limit: Int) = codePointCount(0, length) <= limit
     private fun ids(values: List<String>) =
         values.all { it.isNotBlank() && it.validLabel(100) } && values.toSet().size == values.size
@@ -107,7 +110,7 @@ object InputValidator {
             return "Invalid currency"
         }
         if (p.groups.size !in 1..20 || !ids(p.groups.map { it.id })) return "Invalid group count or IDs"
-        if (p.groups.sumOf { it.parts.sumOf { row -> row.quantity.toLong() } } !in 0L..500L ||
+        if (p.groups.sumOf { it.parts.sumOf { row -> row.quantity.toLong() } } !in 0L..MAX_PROJECT_PIECES ||
             p.groups.sumOf { it.stock.size.toLong() } > 200L
         ) {
             return "Project exceeds piece or stock-row limit"
@@ -128,14 +131,14 @@ object InputValidator {
             }
             if (!ids(g.parts.map { it.id }) || !ids(g.stock.map { it.id })) return "Duplicate or invalid row IDs"
             if (g.parts.any {
-                    !it.label.validLabel(100) || it.length !in 1L..MAX_LENGTH || it.quantity !in 1..500
+                    !it.label.validLabel(100) || it.length !in 1L..MAX_LENGTH || it.quantity !in 1..MAX_QUANTITY_PER_ROW
                 }
             ) {
                 return "Invalid part"
             }
             for (s in g.stock) {
                 if (!s.label.validLabel(100) || s.length !in 1L..MAX_LENGTH ||
-                    (s.quantity != null && s.quantity !in 1..500) ||
+                    (s.quantity != null && s.quantity !in 1..MAX_QUANTITY_PER_ROW) ||
                     (s.origin == Origin.EXISTING && (s.quantity == null || s.price != null)) ||
                     (s.price != null && (s.price !in 0L..MAX_PRICE || p.currency == null))
                 ) {

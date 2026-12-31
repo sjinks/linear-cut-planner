@@ -30,7 +30,7 @@ internal class EditorExportDraft(initialLetter: Boolean) {
 
 internal class EditorExports(
     private val draft: EditorExportDraft,
-    private val paperLetter: Boolean,
+    private val currentPaperLetter: () -> Boolean,
     private val launchCsv: () -> Unit,
     private val launchPdf: () -> Unit,
     private val launchBackup: () -> Unit
@@ -49,7 +49,7 @@ internal class EditorExports(
     fun preview(project: Project, plan: Plan) {
         draft.snapshot = project
         draft.plan = plan
-        draft.letter = paperLetter
+        draft.letter = currentPaperLetter()
         draft.preview = true
     }
 
@@ -90,7 +90,7 @@ internal fun rememberEditorExports(model: PlannerModel): EditorExports {
     }
     return EditorExports(
         draft,
-        paperLetter,
+        currentPaperLetter = { paperLetter },
         launchCsv = { csv.launch("cut-plan.csv") },
         launchPdf = { pdf.launch("cut-plan.pdf") },
         launchBackup = { backup.launch("cut-project.json") }

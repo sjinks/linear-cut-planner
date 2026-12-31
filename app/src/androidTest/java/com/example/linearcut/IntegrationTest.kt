@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -133,9 +134,16 @@ class IntegrationTest {
             substring = true
         ).assertIsDisplayed()
 
+        val editor = hasAnyAncestor(hasTestTag("editor"))
+        compose.onNodeWithTag("editor").performScrollToNode(hasText("0 pieces"))
+        compose.onNode(editor and hasText("0 pieces")).assertIsDisplayed()
+
         openPreview()
         compose.onNodeWithText("Import").performClick()
+        compose.onNodeWithTag("editor").performScrollToNode(hasText("2 pieces"))
+        compose.onNode(editor and hasText("2 pieces")).assertIsDisplayed()
         assertFieldValue("Part label", "Brace")
+        assertFieldValue("Quantity", "2")
         editField("Quantity", "3")
         compose.onNodeWithTag("next").performClick()
         compose.onNodeWithTag("editor").performScrollToNode(hasText("Add purchase"))
@@ -510,6 +518,70 @@ class IntegrationTest {
                             assertTrue(bitmap.width > 0)
                         } finally {
                             bitmap.recycle()
+                        }
+                    }
+                }
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    @Test fun cutsOnEveryPdfPageRetainTheirBarReference() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val label = "W".repeat(100)
+        val p = newProject(true).let { project ->
+            project.copy(
+                name = label,
+                groups = project.groups.map { group ->
+                    group.copy(
+                        parts = listOf(PartRow("short-cut", label, 50 * MM, 70)),
+                        stock = group.stock.map { it.copy(label = label) }
+                    )
+                }
+            )
+        }
+        val plan = Solver.solve(p, Mode.AVAILABLE, Objective.PURCHASE_LENGTH).plan!!
+        assertEquals(1, plan.groups.single().bars.size)
+        val heading = Reports.stockReference(0, p.groups.single(), p.groups.single().stock.single()) + " #1,"
+        for (letter in listOf(false, true)) {
+            val pages = Reports.pages(context, p, plan, letter)
+            val cuts = pages.map { page ->
+                val cutIndices = page.indices.filter { index -> Regex("^  \\d+\\. ").containsMatchIn(page[index]) }
+                val headingIndices = page.indices.filter { page[it].startsWith(heading) }
+                cutIndices.forEach { cut -> assertTrue(headingIndices.any { it < cut }) }
+                headingIndices.forEach { bar -> assertTrue(bar + 1 < page.size) }
+                assertTrue(page.size <= if (letter) 46 else 49)
+                cutIndices.size
+            }
+            assertEquals(70, cuts.sum())
+            assertTrue(cuts.count { it > 0 } > 1)
+            val file = java.io.File.createTempFile("bar-pagination", ".pdf", context.cacheDir)
+            try {
+                file.outputStream().use { Reports.pdf(context, p, plan, it, letter) }
+                android.graphics.pdf.PdfRenderer(
+                    android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                ).use { renderer ->
+                    assertEquals(pages.size, renderer.pageCount)
+                    for (index in pages.indices) {
+                        renderer.openPage(index).use { page ->
+                            assertEquals(if (letter) 612 else 595, page.width)
+                            assertEquals(if (letter) 792 else 842, page.height)
+                            val bitmap = android.graphics.Bitmap.createBitmap(
+                                page.width,
+                                page.height,
+                                android.graphics.Bitmap.Config.ARGB_8888
+                            )
+                            try {
+                                page.render(
+                                    bitmap,
+                                    null,
+                                    null,
+                                    android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
+                                )
+                            } finally {
+                                bitmap.recycle()
+                            }
                         }
                     }
                 }
