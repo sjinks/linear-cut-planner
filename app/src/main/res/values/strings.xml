@@ -98,8 +98,8 @@
   <string name="ui_cost_compare">Purchase cost: %1$s / %2$s %3$s</string>
   <string name="ui_yield">Yield: %1$s%%</string>
   <string name="ui_loss_summary">Kerf: %1$s, trim: %2$s, reusable: %3$s, scrap: %4$s</string>
-  <string name="ui_stock_summary">%1$s: %2$d × %3$s — %4$s</string>
-  <string name="ui_bar_summary">%1$s #%2$d, %3$s</string>
+  <string name="ui_stock_summary">%1$s %2$s: %3$d × %4$s</string>
+  <string name="ui_bar_summary">%1$s #%2$d, %3$s, %4$s</string>
   <string name="ui_bar_loss">Kerf %1$s • trim %2$s • remainder %3$s mm (%4$s)</string>
   <string name="ui_origin_existing">Existing stock</string>
   <string name="ui_origin_purchase">Purchase stock</string>

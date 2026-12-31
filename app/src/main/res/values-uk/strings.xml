@@ -102,8 +102,8 @@
   <string name="ui_cost_compare">Вартість закупівлі: %1$s / %2$s %3$s</string>
   <string name="ui_yield">Вихід матеріалу: %1$s%%</string>
   <string name="ui_loss_summary">Пропили: %1$s, обрізки: %2$s, придатні залишки: %3$s, відходи: %4$s</string>
-  <string name="ui_stock_summary">%1$s: %2$d × %3$s — %4$s</string>
-  <string name="ui_bar_summary">%1$s №%2$d, %3$s</string>
+  <string name="ui_stock_summary">%1$s %2$s: %3$d × %4$s</string>
+  <string name="ui_bar_summary">%1$s №%2$d, %3$s, %4$s</string>
   <string name="ui_bar_loss">Пропили %1$s • обрізки %2$s • залишок %3$s мм (%4$s)</string>
   <string name="ui_origin_existing">Наявні заготовки</string>
   <string name="ui_origin_purchase">Заготовки для закупівлі</string>
