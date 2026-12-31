@@ -1,0 +1,31 @@
+build:
+  maxIssues: 0
+
+complexity:
+  CyclomaticComplexMethod:
+    threshold: 18
+  LongMethod:
+    threshold: 100
+  LongParameterList:
+    functionThreshold: 8
+    ignoreDefaultParameters: true
+  NestedBlockDepth:
+    threshold: 5
+  TooManyFunctions:
+    ignoreAnnotatedFunctions: ['Preview']
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+  TopLevelPropertyNaming:
+    constantPattern: '[A-Z][A-Za-z0-9_]*'
+
+style:
+  ReturnCount:
+    excludeGuardClauses: true
+  MaxLineLength:
+    active: false # ktlint owns line length and formatting.
+  MagicNumber:
+    ignorePropertyDeclaration: true
+  UnusedPrivateMember:
+    ignoreAnnotated: ['Preview']

@@ -4,15 +4,29 @@ import android.app.LocaleManager
 import android.os.LocaleList
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.MultiParagraph
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Constraints
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -30,10 +44,9 @@ import org.junit.runners.model.Statement
 class LargeFontTest {
     private val compose = createAndroidComposeRule<MainActivity>()
 
-    private fun shell(command: String): String =
-        ParcelFileDescriptor.AutoCloseInputStream(
-            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
-        ).bufferedReader().use { it.readText().trim() }
+    private fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+    ).bufferedReader().use { it.readText().trim() }
 
     private val fontScaleRule = TestRule { base, description ->
         object : Statement() {
@@ -43,15 +56,24 @@ class LargeFontTest {
                 val context = InstrumentationRegistry.getInstrumentation().targetContext
                 val localeManager = requireNotNull(context.getSystemService(LocaleManager::class.java))
                 val previousLocales = localeManager.applicationLocales
-                val language = if (description.methodName == "ukrainianTabsRemainReachableAt200PercentFontScale") "uk" else "en"
+                val language = if (description.methodName ==
+                    "ukrainianTabsRemainReachableAt200PercentFontScale"
+                ) {
+                    "uk"
+                } else {
+                    "en"
+                }
                 try {
                     localeManager.applicationLocales = LocaleList.forLanguageTags(language)
                     shell("settings put system font_scale 2.0")
                     base.evaluate()
                 } finally {
                     try {
-                        if (previous == "null") shell("settings delete system font_scale")
-                        else shell("settings put system font_scale ${previous.toFloat()}")
+                        if (previous == "null") {
+                            shell("settings delete system font_scale")
+                        } else {
+                            shell("settings put system font_scale ${previous.toFloat()}")
+                        }
                     } finally {
                         localeManager.applicationLocales = previousLocales
                     }
@@ -59,12 +81,16 @@ class LargeFontTest {
             }
         }
     }
+
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fontScaleRule).around(compose)
 
     private fun assertTextNotClipped(text: String, ancestorTag: String? = null) {
         val results = mutableListOf<TextLayoutResult>()
-        val matcher = if (ancestorTag == null) hasText(text)
-            else hasText(text) and hasAnyAncestor(hasTestTag(ancestorTag))
+        val matcher = if (ancestorTag == null) {
+            hasText(text)
+        } else {
+            hasText(text) and hasAnyAncestor(hasTestTag(ancestorTag))
+        }
         val node = compose.onNode(matcher, useUnmergedTree = true).assertIsDisplayed()
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         assertTrue("No text layout available: $text", results.isNotEmpty())
@@ -83,28 +109,40 @@ class LargeFontTest {
             assertFalse("Text height overflow: $diagnostics", layout.didOverflowHeight)
             // A one-pixel tolerance accounts for converting float text geometry
             // to the actual integer pixels measured by Compose.
-            assertTrue("Text node is not fully visible: $diagnostics",
-                visible.width + 1f >= size.width && visible.height + 1f >= size.height)
+            assertTrue(
+                "Text node is not fully visible: $diagnostics",
+                visible.width + 1f >= size.width && visible.height + 1f >= size.height
+            )
             assertTrue("Text layout has no lines: $diagnostics", actual.lineCount > 0)
-            assertTrue("Text did not fit its measured box: $diagnostics",
+            assertTrue(
+                "Text did not fit its measured box: $diagnostics",
                 (0 until actual.lineCount).all { line ->
                     actual.getLineWidth(line) <= size.width + 1f &&
                         actual.getLineRight(line) - actual.getLineLeft(line) <= size.width + 1f
-                })
+                }
+            )
 
             // For a width-only mismatch, recompute the same text with the measured
             // width and height. Accept only when all lines and content fit with
             // the actual box constraints, rather than merely disabling the flag.
             val measured = if (layout.didOverflowWidth) {
-                assertTrue("Unexpected width overflow: $diagnostics",
-                    layout.layoutInput.constraints.maxWidth > size.width && actual.width > size.width)
-                MultiParagraph(actual.intrinsics,
+                assertTrue(
+                    "Unexpected width overflow: $diagnostics",
+                    layout.layoutInput.constraints.maxWidth > size.width && actual.width > size.width
+                )
+                MultiParagraph(
+                    actual.intrinsics,
                     Constraints(maxWidth = size.width, maxHeight = size.height),
-                    layout.layoutInput.maxLines, layout.layoutInput.overflow)
-            } else actual
+                    layout.layoutInput.maxLines,
+                    layout.layoutInput.overflow
+                )
+            } else {
+                actual
+            }
             assertFalse("Text exceeds allowed lines: $diagnostics", measured.didExceedMaxLines)
             assertEquals("Text reflowed outside its measured box: $diagnostics", actual.lineCount, measured.lineCount)
-            assertTrue("Incomplete or clipped text: $diagnostics",
+            assertTrue(
+                "Incomplete or clipped text: $diagnostics",
                 measured.getLineEnd(measured.lineCount - 1) == layout.layoutInput.text.length &&
                     (0 until measured.lineCount).all { line ->
                         !measured.isLineEllipsized(line) &&
@@ -112,7 +150,8 @@ class LargeFontTest {
                             measured.getLineRight(line) <= size.width + 1f &&
                             measured.getLineTop(line) >= -1f &&
                             measured.getLineBottom(line) <= size.height + 1f
-                    })
+                    }
+            )
         }
     }
 

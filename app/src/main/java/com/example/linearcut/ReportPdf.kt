@@ -56,7 +56,9 @@ internal object ReportPdf {
         try {
             for ((index, content) in pages.withIndex()) {
                 val page = document.startPage(PdfDocument.PageInfo.Builder(width, height, index + 1).create())
-                content.forEachIndexed { i, text -> page.canvas.drawText(text, MARGIN, MARGIN + i * LINE_SPACING, paint) }
+                content.forEachIndexed { i, text ->
+                    page.canvas.drawText(text, MARGIN, MARGIN + i * LINE_SPACING, paint)
+                }
                 page.canvas.drawText(
                     context.getString(R.string.report_page, index + 1, pages.size),
                     MARGIN,
